@@ -74,6 +74,18 @@ After installing the environment, to run an experiment, run:
 python run.py -cd src/tbp/teleop/conf experiment=example
 ```
 
+To watch a Janus graph-merge experiment in the web visualizer (including the
+merge animation and a high-resolution view finder), run:
+
+```bash
+python run.py -cd src/tbp/teleop/conf experiment=janus_simple_merge_web
+```
+
+This works against Monty's `main` branch: the merge-animation hook is
+installed from the Teleop side (see `src/tbp/teleop/merge_hooks.py`), and the
+512x512 view-finder configs live under `src/tbp/teleop/conf`, so no Monty
+changes are required.
+
 
 ## Live Plotter
 

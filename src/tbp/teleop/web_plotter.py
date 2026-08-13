@@ -26,6 +26,10 @@ from tbp.monty.frameworks.utils.spatial_arithmetics import (
     apply_rf_transform_to_points,
 )
 
+from tbp.teleop.merge_hooks import (
+    install_merge_animation_callback,
+    remove_merge_animation_callback,
+)
 from tbp.teleop.policies import HEADINGS, interactive_policy_for
 from tbp.teleop.web.server import CommandBridge, WebServer
 from tbp.teleop.web.snapshot import SnapshotBuilder, SnapshotHistory, WebChannelView
@@ -141,24 +145,22 @@ class WebPlotter:
             self._monitor_pause()
 
     def _install_merge_animation_hooks(self) -> None:
-        """Attach merge telemetry to graph memories that expose the callback."""
+        """Attach merge telemetry to compatible graph memories."""
         self._merge_hook_memories = []
 
         for lm in self._model().learning_modules:
             memory = getattr(lm, "graph_memory", None)
-            setter = getattr(memory, "set_merge_animation_callback", None)
 
-            if callable(setter):
-                setter(self._animate_graph_merge)
+            if memory is not None and install_merge_animation_callback(
+                memory,
+                self._animate_graph_merge,
+            ):
                 self._merge_hook_memories.append(memory)
 
     def _remove_merge_animation_hooks(self) -> None:
         """Detach merge callbacks installed by this plotter."""
         for memory in self._merge_hook_memories:
-            setter = getattr(memory, "set_merge_animation_callback", None)
-
-            if callable(setter):
-                setter(None)
+            remove_merge_animation_callback(memory)
 
         self._merge_hook_memories = []
 
@@ -457,7 +459,7 @@ class WebPlotter:
                 {
                     "type": "memory_merge_frame",
                     "source_points": frame_source_points,
-                    "progress": overall_t,
+                    "transform_progress": overall_t,
                     "merged_alpha": merged_alpha,
                 }
             )
