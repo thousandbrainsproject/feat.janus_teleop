@@ -59,6 +59,10 @@ class ActionButtons:
     exploration headings' step size: the executed action is the policy's default step
     times the slider multiplier. The slider is built once and its value carries across
     steps; jumps are unaffected.
+
+    `last_selection` records the label of the most recent completed choice (a heading,
+    "jump", or "End episode"), so the plotter can react to what the user picked (e.g.
+    watch the outcome of an accepted jump).
     """
 
     _KEYMAP: ClassVar[dict[str, str]] = {
@@ -82,6 +86,7 @@ class ActionButtons:
         """
         self.model = model
         self.fig: Figure | None = None
+        self.last_selection: str | None = None
         self._patch_ax: Axes | None = None
         self._selected: str | None = None
         self._buttons: dict[str, Button] = {}
@@ -291,6 +296,7 @@ class ActionButtons:
         while self._selected is None:
             self.fig.canvas.start_event_loop(0.1)
         selected, self._selected = self._selected, None
+        self.last_selection = selected
         if selected == END_EPISODE:
             self.model.deal_with_time_out()
             raise StopIteration

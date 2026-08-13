@@ -61,7 +61,7 @@ class Default(StepHook):
             self._plotter.initialize(monty, supervised_lm_ids)
             self._initialized = True
 
-        self._plotter.update(observations, step)
+        self._plotter.update(observations, step, actions)
 
         if not self._plotter.interactive or monty.is_done:
             return actions

@@ -14,12 +14,14 @@ import copy
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
+from tbp.monty.frameworks.actions.actions import SetAgentPose
 from tbp.monty.frameworks.experiments.mode import ExperimentMode
 from tbp.monty.frameworks.models.no_reset_evidence_matching import (
     MontyForNoResetEvidenceGraphMatching,
 )
 
 from tbp.teleop.controls import (
+    JUMP,
     ActionButtons,
     SelectorBar,
     SpeedSlider,
@@ -46,6 +48,7 @@ from tbp.monty.frameworks.utils.spatial_arithmetics import (
 )
 
 if TYPE_CHECKING:
+    from matplotlib.text import Text
     from tbp.monty.context import RuntimeContext
     from tbp.monty.frameworks.actions.actions import Action
     from tbp.monty.frameworks.models.abstract_monty_classes import (
@@ -70,7 +73,10 @@ class LivePlotter(Plotter):
       inset showing the live feature on that channel (a 2D edge, a 3D surface, or, for a
       learning-module channel, the name of the object being passed). During an
       exploratory step the main graph is the channel's buffer points; during a
-      matching step it is the most likely hypothesis graph plus its location marker.
+      matching step it is the most likely hypothesis graph plus its location marker,
+      with 3D graph nodes colored by the match evidence accumulated on their voxels
+      (when the model annotates it) so the annotation can be watched evolving over
+      the episode.
     - Details: during an exploratory step, a per-channel stack of the other channels'
       buffers, each carrying the same "Input Feature" inset as the Monty section; during
       a matching step, the displayed LM's per-object evidence and number-of-hypotheses
@@ -80,6 +86,13 @@ class LivePlotter(Plotter):
     shows the four exploration heading buttons (plus a jump button when one is offered
     and "End episode") and overrides the executed action via `override_action`.
 
+    When the model proposes a hypothesis-testing jump, the jump's target location is
+    marked with a large green point in the MLH hypothesis view, so the user can see
+    where the jump would land before accepting it. After an accepted jump, the plotter
+    watches the next step's proposed actions: when they teleport the agent back to its
+    pre-jump position (the motor policy's undo of a jump that missed the object), a
+    subtle note is shown at the bottom of the figure until the user's next choice.
+
     When the displayed learning module lacks the evidence-LM inference API, the Monty
     and Details matching-step panels degrade to a placeholder rather than raising.
     """
@@ -87,8 +100,12 @@ class LivePlotter(Plotter):
     _channel_view: ChannelView
     _controls: ActionButtons | SpeedSlider | None
     _history: EvidenceHistory
+    _jump_feedback: str | None
+    _jump_feedback_artist: Text | None
     _last_observations: Observations | None
     _last_step: int | None
+    _pending_jump_return: np.ndarray | None
+    _proposed: list[Action] | None
     _supervised_lm_ids: list[str]
 
     def __init__(
@@ -118,6 +135,10 @@ class LivePlotter(Plotter):
 
         self.fig = None
         self._controls = None
+        self._jump_feedback = None
+        self._jump_feedback_artist = None
+        self._pending_jump_return = None
+        self._proposed = None
 
         # Graph-memory objects on which this plotter has installed its optional
         # merge-animation callback.
@@ -184,8 +205,11 @@ class LivePlotter(Plotter):
             else SpeedSlider(self.min_delay, self.max_delay)
         )
         self._history = EvidenceHistory()
+        self._jump_feedback = None
         self._last_observations = None
         self._last_step = None
+        self._pending_jump_return = None
+        self._proposed = None
         self._supervised_lm_ids = supervised_lm_ids
 
         self._build_figure()
@@ -210,6 +234,9 @@ class LivePlotter(Plotter):
 
         if self.fig is not None:
             plt.close(self.fig)
+
+        # The feedback text artist belonged to the previous episode's figure.
+        self._jump_feedback_artist = None
 
         self.fig = plt.figure(figsize=self.figsize)
         self.fig.subplots_adjust(
@@ -261,7 +288,12 @@ class LivePlotter(Plotter):
         if is_interactive_backend():
             self.fig.show()
 
-    def update(self, observations: Observations, step: int) -> None:
+    def update(
+        self,
+        observations: Observations,
+        step: int,
+        proposed: list[Action] | None = None,
+    ) -> None:
         """Draw the current state, never blocking for an action.
 
         The frame is stashed so selector-button clicks can repaint it without new
@@ -273,9 +305,14 @@ class LivePlotter(Plotter):
         Args:
             observations: The observations from the most recent step.
             step: The index of the current step within the episode.
+            proposed: The actions the model computed for the next step. Used to mark
+                a proposed jump's target in the hypothesis view and to notice the
+                undo of a jump that missed the object.
         """
         if self.fig is None:
             return
+        self._resolve_pending_jump(proposed)
+        self._proposed = proposed
         prev_step = self._last_step
         self._last_observations = observations
         self._last_step = step
@@ -324,6 +361,8 @@ class LivePlotter(Plotter):
         #   * it refreshes after the existing LM/channel selector changes,
         #   * there is only one new rendering call to maintain.
         self._memory.draw()
+
+        self._draw_jump_feedback()
 
         self.fig.canvas.draw_idle()
         self.fig.canvas.flush_events()
@@ -672,6 +711,11 @@ class LivePlotter(Plotter):
         compute the chosen action (or returns the proposed jump when "jump" is
         clicked), and raises `StopIteration` on "End episode".
 
+        A completed choice clears any lingering jump-outcome note. When the choice
+        was the proposed jump, the agent's current position is recorded so the next
+        `update` can tell whether the motor policy undid the jump (teleporting back
+        to that position) because it missed the object.
+
         Args:
             ctx: The runtime context supplying the random state.
             proposed: The actions the Monty computed for this step.
@@ -679,7 +723,15 @@ class LivePlotter(Plotter):
         Returns:
             The actions to execute next, built from the user's button choice.
         """
-        return self._controls.override_action(ctx, proposed)
+        chosen = self._controls.override_action(ctx, proposed)
+        self._jump_feedback = None
+        if self._controls.last_selection == JUMP:
+            agent_id = proposed[0].agent_id
+            state = self.model.motor_system.action_sequence[-1][1]
+            self._pending_jump_return = np.asarray(
+                state[agent_id].position, dtype=float
+            )
+        return chosen
 
     def close(self) -> None:
         """Close the final figure and drop widget references."""
@@ -745,5 +797,61 @@ class LivePlotter(Plotter):
             self._monty.draw_placeholder(placeholder)
             self._details.draw_placeholder(placeholder)
             return
-        self._monty.draw_mlh()
+        self._monty.draw_mlh(jump_proposed=self._jump_proposed())
         self._details.draw_inference()
+
+    def _jump_proposed(self) -> bool:
+        """Whether this frame's proposed actions are a hypothesis-testing jump.
+
+        Returns:
+            True when the stashed proposed actions begin with a `SetAgentPose`
+            teleport.
+        """
+        return bool(self._proposed) and isinstance(self._proposed[0], SetAgentPose)
+
+    def _resolve_pending_jump(self, proposed: list[Action] | None) -> None:
+        """Judge the outcome of the previous step's accepted jump, if any.
+
+        A jump that misses the object (or lands inside it) is undone by the motor
+        policy: the step after the jump it proposes a `SetAgentPose` teleport back
+        to the recorded pre-jump position. Spotting that undo here sets the subtle
+        feedback note rendered at the bottom of the figure; any other proposal
+        means the jump landed on the object and no note is shown.
+
+        Args:
+            proposed: The actions the model computed for the next step.
+        """
+        if self._pending_jump_return is None:
+            return
+        return_position, self._pending_jump_return = self._pending_jump_return, None
+        undone = (
+            bool(proposed)
+            and isinstance(proposed[0], SetAgentPose)
+            and np.allclose(
+                np.asarray(proposed[0].location, dtype=float), return_position
+            )
+        )
+        if undone:
+            self._jump_feedback = (
+                "Jump missed the object — returning to the previous position"
+            )
+
+    def _draw_jump_feedback(self) -> None:
+        """Show or clear the subtle jump-outcome note at the figure's bottom.
+
+        The text artist is figure-level (created once per figure, between the
+        centered special buttons and the plots) so it survives the panels' axes
+        being cleared and rebuilt every frame.
+        """
+        if self._jump_feedback_artist is None:
+            self._jump_feedback_artist = self.fig.text(
+                0.5,
+                0.115,
+                "",
+                ha="center",
+                va="center",
+                fontsize=9,
+                color="dimgray",
+                fontstyle="italic",
+            )
+        self._jump_feedback_artist.set_text(self._jump_feedback or "")

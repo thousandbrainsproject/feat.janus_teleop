@@ -31,7 +31,12 @@ class Plotter(Protocol):
         """
         ...
 
-    def update(self, observations: Observations, step: int) -> None:
+    def update(
+        self,
+        observations: Observations,
+        step: int,
+        proposed: list[Action] | None = None,
+    ) -> None:
         """Draw the current state.
 
         Never blocks for an action (interactive blocking lives in `override_action`);
@@ -40,6 +45,9 @@ class Plotter(Protocol):
         Args:
             observations: The observations from the most recent step.
             step: The index of the current step within the episode.
+            proposed: The actions the model computed for the next step, so the
+                plotter can annotate model-proposed movements (e.g. a
+                hypothesis-testing jump's target).
         """
         ...
 

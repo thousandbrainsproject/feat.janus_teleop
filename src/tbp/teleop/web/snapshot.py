@@ -20,6 +20,7 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
+import matplotlib as mpl
 import numpy as np
 import numpy.typing as npt
 import quaternion as qt
@@ -594,6 +595,8 @@ class SnapshotBuilder:
         speed: float,
         step_scale: float,
         url: str,
+        jump_proposed: bool = False,
+        jump_feedback: str | None = None,
     ) -> dict[str, Any]:
         """Build one complete, semantic browser frame.
 
@@ -605,6 +608,11 @@ class SnapshotBuilder:
             speed: Current monitor speed control.
             step_scale: Current interactive movement multiplier.
             url: Local browser URL shown in session metadata.
+            jump_proposed: Whether the model proposed a hypothesis-testing jump
+                this step. When it did, the jump's target location is marked in
+                the hypothesis view.
+            jump_feedback: A subtle note about the previous jump's outcome, or
+                ``None`` when there is nothing to report.
 
         Returns:
             JSON-serializable protocol-v1 visualization frame.
@@ -616,7 +624,7 @@ class SnapshotBuilder:
             monty, details = self._training_views()
             phase = "exploring"
         else:
-            monty, details = self._inference_views()
+            monty, details = self._inference_views(jump_proposed=jump_proposed)
             phase = "matching"
         feature = self._feature(self.channel_view.channel)
         return {
@@ -629,6 +637,7 @@ class SnapshotBuilder:
                 "experiment_mode": _enumish(self.model.experiment_mode),
                 "monty_done": bool(getattr(self.model, "is_done", False)),
                 "url": url,
+                "jump_feedback": jump_feedback,
             },
             "selectors": {
                 "learning_modules": [
@@ -771,13 +780,15 @@ class SnapshotBuilder:
         pose = self.channel_view.aligned_feature(channel, "pose_vectors")
         return _planar_visualization(points, hsv, flags, pose, title="")
 
-    def _inference_views(self) -> tuple[dict[str, Any], dict[str, Any]]:
+    def _inference_views(
+        self, *, jump_proposed: bool = False
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
         lm = self.channel_view.lm
         if not isinstance(lm, EvidenceGraphLM):
             message = f"Inference view not available for {type(lm).__name__}"
             placeholder = _placeholder(message)
             return placeholder, placeholder
-        monty = self._mlh_view(lm)
+        monty = self._mlh_view(lm, jump_proposed=jump_proposed)
         lm_id = lm.learning_module_id
         details = {
             "kind": "inference_history",
@@ -788,7 +799,9 @@ class SnapshotBuilder:
         }
         return monty, details
 
-    def _mlh_view(self, lm: EvidenceGraphLM) -> dict[str, Any]:
+    def _mlh_view(
+        self, lm: EvidenceGraphLM, *, jump_proposed: bool = False
+    ) -> dict[str, Any]:
         mlh = current_mlh(lm)
         graph = None
         if mlh and mlh.get("graph_id") not in (None, "no_observations_yet"):
@@ -807,15 +820,19 @@ class SnapshotBuilder:
         above_threshold = threshold is None or evidence > float(threshold)
         marker = np.asarray(mlh["location"], dtype=float)
         title = f"MLH ({mlh['graph_id']})"
+        jump_target = self._jump_target_on_model(lm, mlh) if jump_proposed else None
         if _is_3d(pos):
             # Preserve the current LivePlotter's 3D display convention, which swaps
             # x/y for inference graphs only.
             display_pos = pos[:, [1, 0, 2]]
             display_marker = marker[[1, 0, 2]]
-            return {
+            groups, evidence_scale = _match_evidence_groups(
+                display_pos, _match_evidence_sums(graph, len(pos))
+            )
+            result = {
                 "kind": "point_cloud",
                 "title": title,
-                "groups": [{"label": None, "points": display_pos.tolist()}],
+                "groups": groups,
                 "marker": {
                     "point": display_marker.tolist(),
                     "above_threshold": above_threshold,
@@ -825,6 +842,11 @@ class SnapshotBuilder:
                 "projections": False,
                 "frame": _frame(display_pos),
             }
+            if evidence_scale is not None:
+                result["evidence_scale"] = evidence_scale
+            if jump_target is not None:
+                result["jump_target"] = {"point": jump_target[[1, 0, 2]].tolist()}
+            return result
         feature_mapping = graph.feature_mapping
         graph_features = {
             name: np.asarray(graph.get_values_for_feature(name), dtype=float)
@@ -844,7 +866,52 @@ class SnapshotBuilder:
             "evidence": evidence,
             "threshold": threshold,
         }
+        if jump_target is not None:
+            result["jump_target"] = {"point": jump_target[:2].tolist()}
         return result
+
+    @staticmethod
+    def _jump_target_on_model(
+        lm: EvidenceGraphLM, mlh: dict[str, Any]
+    ) -> npt.NDArray[np.float64] | None:
+        """The proposed jump's target location, in the MLH graph's model frame.
+
+        The displayed LM's goal-state generator stores the jump's surface target in
+        body/world coordinates (`proposed_surface_loc`). A hypothesis-testing goal
+        is generated on the same step it is proposed, so the currently sensed
+        location and the MLH's model-frame location are the corresponding pair the
+        GSG used to build the goal; rotating the world-frame displacement from the
+        sensed location back by the MLH rotation therefore recovers the target in
+        model coordinates, where the hypothesis view is drawn.
+
+        Args:
+            lm: The displayed learning module.
+            mlh: The current most likely hypothesis.
+
+        Returns:
+            The `(3,)` target location in the model frame, or `None` when the
+            displayed LM carries no GSG goal (e.g. the goal was consumed or the LM
+            has no GSG) or the goal was built for a different graph than the MLH.
+        """
+        goal = getattr(getattr(lm, "gsg", None), "output_goal", None)
+        info = getattr(goal, "info", None)
+        if not info:
+            return None
+        surface_loc = info.get("proposed_surface_loc")
+        hypothesis = info.get("hypothesis_to_test")
+        if surface_loc is None or hypothesis is None:
+            return None
+        if hypothesis.get("graph_id") != mlh.get("graph_id"):
+            return None
+        sensed_loc = lm.buffer.get_current_location(input_channel="first")
+        if sensed_loc is None:
+            return None
+        displacement = np.asarray(surface_loc, dtype=float) - np.asarray(
+            sensed_loc, dtype=float
+        )
+        return np.asarray(mlh["location"], dtype=float) + mlh["rotation"].apply(
+            displacement
+        )
 
     def _mlh_channel(self, lm: EvidenceGraphLM, graph_id: str) -> str | None:
         channels = lm.get_input_channels_in_graph(graph_id)
@@ -977,6 +1044,88 @@ def _hsv_to_rgb(value: object) -> tuple[float, float, float]:
 def _rgb_css(value: Sequence[float]) -> str:
     red, green, blue = [int(round(max(0.0, min(1.0, item)) * 255)) for item in value]
     return f"rgb({red} {green} {blue})"
+
+
+def _match_evidence_sums(graph: object, n: int) -> npt.NDArray[np.float64] | None:
+    """Return the per-node accumulated match evidence, or `None` if unavailable.
+
+    The model accumulates match evidence on its voxels during inference; each
+    graph node reads the running evidence sum of the voxel containing it. Nodes
+    whose voxel was never annotated read NaN.
+
+    Args:
+        graph: The graph object model to read annotations from.
+        n: The expected number of nodes (must match the positions drawn).
+
+    Returns:
+        The `(n,)` per-node evidence sums (NaN where unannotated), or `None`
+        when the model has no match-evidence API (e.g. a Monty checkout
+        without it), no annotations yet, or a mismatched node count.
+    """
+    get_match_evidence = getattr(graph, "get_match_evidence", None)
+    if get_match_evidence is None:
+        return None
+    evidence_sums, _counts = get_match_evidence()
+    evidence_sums = np.asarray(evidence_sums, dtype=float)
+    if evidence_sums.shape != (n,) or np.isnan(evidence_sums).all():
+        return None
+    return evidence_sums
+
+
+def _match_evidence_groups(
+    display_pos: npt.NDArray[np.float64],
+    evidence: npt.NDArray[np.float64] | None,
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    """Build the MLH point groups, colored by accumulated match evidence.
+
+    Annotated nodes are colored on a diverging scale symmetric around zero
+    (blue = positive evidence, red = negative), so the hue's meaning is stable
+    even though the limits track the accumulating values each step.
+    Never-annotated nodes carry the theme's warning (gold) token. Without
+    annotations, a single plain group is returned and the browser applies its
+    default series color.
+
+    Args:
+        display_pos: The graph node positions in display order, shape `(N, 3)`.
+        evidence: The `(N,)` per-node evidence sums (NaN where unannotated), or
+            `None` when the model carries no annotations.
+
+    Returns:
+        The point groups for the frame, and the colorbar scale record
+        (``vmin``/``vmax``/``label``/gradient ``stops`` ordered vmin to vmax)
+        or `None` when no evidence is available.
+    """
+    if evidence is None:
+        return [{"label": None, "points": display_pos.tolist()}], None
+    cmap = mpl.colormaps["coolwarm_r"]
+    annotated = ~np.isnan(evidence)
+    vmax = max(float(np.max(np.abs(evidence[annotated]))), 1e-9)
+    groups: list[dict[str, Any]] = []
+    plain = display_pos[~annotated]
+    if len(plain):
+        groups.append(
+            {
+                "label": None,
+                "points": plain.tolist(),
+                "color_token": "warning",
+            }
+        )
+    normalized = (evidence[annotated] / vmax + 1.0) / 2.0
+    groups.append(
+        {
+            "label": None,
+            "points": display_pos[annotated].tolist(),
+            "colors": [_rgb_css(cmap(float(value))[:3]) for value in normalized],
+            "size": 3.0,
+        }
+    )
+    scale = {
+        "vmin": -vmax,
+        "vmax": vmax,
+        "label": "match evidence",
+        "stops": [_rgb_css(cmap(float(t))[:3]) for t in np.linspace(0.0, 1.0, 9)],
+    }
+    return groups, scale
 
 
 def _encode_image(array: npt.NDArray[Any]) -> dict[str, Any]:
