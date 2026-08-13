@@ -30,6 +30,10 @@ from tbp.teleop.helpers import (
     draw_section_dividers,
     is_interactive_backend,
 )
+from tbp.teleop.merge_hooks import (
+    install_merge_animation_callback,
+    remove_merge_animation_callback,
+)
 from tbp.teleop.panels import (
     DetailsPanel,
     MontyPanel,
@@ -344,17 +348,11 @@ class LivePlotter(Plotter):
             if memory is None:
                 continue
 
-            setter = getattr(
+            if install_merge_animation_callback(
                 memory,
-                "set_merge_animation_callback",
-                None,
-            )
-
-            if not callable(setter):
-                continue
-
-            setter(self._animate_graph_merge)
-            self._merge_hook_memories.append(memory)
+                self._animate_graph_merge,
+            ):
+                self._merge_hook_memories.append(memory)
 
 
     def _remove_merge_animation_hooks(self) -> None:
@@ -364,14 +362,7 @@ class LivePlotter(Plotter):
             "_merge_hook_memories",
             [],
         ):
-            setter = getattr(
-                memory,
-                "set_merge_animation_callback",
-                None,
-            )
-
-            if callable(setter):
-                setter(None)
+            remove_merge_animation_callback(memory)
 
         self._merge_hook_memories = []
 
