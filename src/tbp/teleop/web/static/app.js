@@ -1105,8 +1105,8 @@ function drawJumpTarget(ctx, x, y, dpr) {
 }
 
 function drawEvidenceScale(ctx, scale, width, height, dpr) {
-  const barWidth = 6 * dpr;
-  const barHeight = height * 0.5;
+  const barWidth = 7.5 * dpr;
+  const barHeight = height * 0.625;
   const x = width - barWidth - 8 * dpr;
   const y = (height - barHeight) / 2;
   const stops = scale.stops || [];
@@ -1122,13 +1122,13 @@ function drawEvidenceScale(ctx, scale, width, height, dpr) {
   ctx.lineWidth = 1;
   ctx.strokeRect(x, y, barWidth, barHeight);
   ctx.fillStyle = css("--muted");
-  ctx.font = `${9 * dpr}px Inter, ui-sans-serif, system-ui, sans-serif`;
+  ctx.font = `${11 * dpr}px Inter, ui-sans-serif, system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "bottom";
   ctx.fillText(formatNumber(Number(scale.vmax) || 0), x + barWidth / 2, y - 4 * dpr);
   ctx.textBaseline = "top";
   ctx.fillText(formatNumber(Number(scale.vmin) || 0), x + barWidth / 2, y + barHeight + 4 * dpr);
-  ctx.translate(x - 6 * dpr, y + barHeight / 2);
+  ctx.translate(x - 7 * dpr, y + barHeight / 2);
   ctx.rotate(-Math.PI / 2);
   ctx.textBaseline = "bottom";
   ctx.fillText(scale.label || "", 0, 0);
@@ -1524,7 +1524,9 @@ function drawLineChart(host, steps, series, burstSteps) {
   if (!host) return;
   host.replaceChildren();
   const svg = svgNode("svg", { viewBox: "0 0 420 220", preserveAspectRatio: "xMidYMid meet", role: "img", "aria-label": "History chart" });
-  const margin = { left: 38, right: 12, top: 14, bottom: 28 };
+  // Generous left/bottom margins so tick labels and axis titles
+  // fit inside the fixed 420x220 viewBox (tight_layout-style).
+  const margin = { left: 66, right: 14, top: 14, bottom: 46 };
   const width = 420 - margin.left - margin.right;
   const height = 220 - margin.top - margin.bottom;
   const finite = Object.values(series).flat().filter((value) => Number.isFinite(value));
@@ -1568,9 +1570,31 @@ function drawLineChart(host, steps, series, burstSteps) {
     svg.append(svgNode("path", attrs));
   });
   svg.append(svgNode("line", { x1:margin.left, y1:margin.top+height, x2:margin.left+width, y2:margin.top+height, class:"chart-axis" }));
-  const first = svgNode("text", { x:margin.left, y:210, class:"chart-label" }); first.textContent = xMin;
-  const last = svgNode("text", { x:margin.left+width, y:210, "text-anchor":"end", class:"chart-label" }); last.textContent = xMax;
+  const tickY = margin.top + height + 15;
+  const first = svgNode("text", { x:margin.left, y:tickY, class:"chart-label" }); first.textContent = xMin;
+  const last = svgNode("text", { x:margin.left+width, y:tickY, "text-anchor":"end", class:"chart-label" }); last.textContent = xMax;
   svg.append(first, last);
+
+  const xTitle = svgNode("text", {
+    x: margin.left + width / 2,
+    y: 216,
+    "text-anchor": "middle",
+    class: "chart-label chart-axis-title",
+  });
+  xTitle.textContent = "Number of steps";
+  svg.append(xTitle);
+
+  const yTitleX = 14;
+  const yTitleY = margin.top + height / 2;
+  const yTitle = svgNode("text", {
+    x: yTitleX,
+    y: yTitleY,
+    "text-anchor": "middle",
+    transform: `rotate(-90 ${yTitleX} ${yTitleY})`,
+    class: "chart-label chart-axis-title",
+  });
+  yTitle.textContent = "Evidence count";
+  svg.append(yTitle);
   host.append(svg);
 }
 
