@@ -47,6 +47,7 @@ const state = {
   lastNonzeroSpeed: 1,
   role: "unknown",
   memoryMerge: null,
+  memorySplit: null,
   readySent: false,
 };
 
@@ -107,6 +108,10 @@ function handleMessage(message) {
     handleMemoryMerge(message);
     return;
   }
+  if (message.type.startsWith("memory_split_")) {
+    handleMemorySplit(message);
+    return;
+  }
   if (message.type === "action_request") {
     state.actionRequest = message;
     renderActionState();
@@ -149,6 +154,9 @@ function renderFrame(frame) {
     ? "Live learning-module buffer"
     : "Current most-likely hypothesis";
   renderVisualization(el.montyViz, monty, `monty:${selectors.active_lm}:${selectors.active_channel}`);
+  // A split animation hides the hero panel while its points travel into the
+  // gallery; the next normal frame carries fresh content, so unhide it here.
+  if (!state.memorySplit) el.montyViz.style.visibility = "";
   renderFeature(el.montyFeature, monty.feature);
   renderDetails(details);
   renderExtras(frame.extras || []);
@@ -387,7 +395,7 @@ registerRenderer("point_cloud", (host, initial, key) => {
      *
      *   1. this renderer belongs to a Memory thumbnail,
      *   2. the user is not currently dragging it,
-     *   3. no Memory merge animation is active,
+     *   3. no Memory merge or split animation is active,
      *   4. enough time has passed since manual interaction,
      *   5. the browser tab is visible.
      */
@@ -395,6 +403,7 @@ registerRenderer("point_cloud", (host, initial, key) => {
       isMemoryThumbnail()
       && !dragging
       && !state.memoryMerge
+      && !state.memorySplit
       && idleLongEnough
       && !document.hidden;
 
@@ -2343,6 +2352,375 @@ function handleMemoryMerge(message) {
 
     state.memoryMerge = null;
     return;
+  }
+}
+
+/*
+ * ------------------------------------------------------------
+ * Memory split ("forking") animation
+ * ------------------------------------------------------------
+ *
+ * Mirror image of the merge animation: the recognized model's
+ * points start in the main MLH panel, recolored into their two
+ * evidence components, and each component physically travels
+ * into a freshly created Memory gallery card where it
+ * crossfades into the committed component model.
+ */
+
+function ensureMemoryExtraCard(graphId) {
+  let card = memoryExtraCard(graphId);
+  if (card) return card;
+
+  card = document.createElement("article");
+  card.className = "panel channel-card";
+  card.dataset.extra = `memory:${graphId}`;
+
+  const head = document.createElement("div");
+  head.className = "channel-card-head";
+
+  const title = document.createElement("strong");
+  title.textContent = graphId;
+  head.append(title);
+
+  const host = document.createElement("div");
+  host.className = "viz-host mini-viz";
+  host.dataset.extraViz = "true";
+
+  card.append(head, host);
+
+  /*
+   * Append at the end of the gallery. The next normal Memory
+   * snapshot reorders cards by evidence with the FLIP animation.
+   */
+  el.extras.append(card);
+  return card;
+}
+
+function beginMemorySplitFlyers(message) {
+  const split = state.memorySplit;
+  if (!split) return;
+
+  const sourceRect = split.sourceCanvas.getBoundingClientRect();
+  if (sourceRect.width <= 0 || sourceRect.height <= 0) return;
+
+  /*
+   * Create every destination card before measuring anything so a
+   * later insertion cannot shift an already-measured target.
+   */
+  for (const newId of message.new_graph_ids || []) {
+    if (message.component_points?.[newId]?.length) {
+      ensureMemoryExtraCard(newId);
+    }
+  }
+
+  (message.new_graph_ids || []).forEach((newId, index) => {
+    const points = message.component_points?.[newId];
+    if (!points?.length) return;
+
+    const host = memoryExtraViz(newId);
+    if (!host) return;
+
+    const targetRect = host.getBoundingClientRect();
+    if (targetRect.width <= 0 || targetRect.height <= 0) return;
+
+    const finalPoints = message.final_points?.[newId] || points;
+
+    const canvas = document.createElement("canvas");
+    canvas.className = "memory-split-model-flyer";
+
+    /*
+     * START EXACTLY ON THE MLH PANEL'S CANVAS.
+     *
+     * With the source frame and camera below, frame zero of every
+     * flyer lines up with the model as the hero panel displayed it.
+     */
+    canvas.style.left = `${sourceRect.left}px`;
+    canvas.style.top = `${sourceRect.top}px`;
+    canvas.style.width = `${sourceRect.width}px`;
+    canvas.style.height = `${sourceRect.height}px`;
+
+    document.body.append(canvas);
+
+    drawMemoryMergeFlyer(
+      canvas,
+      points,
+      message.component_colors?.[newId],
+      split,
+      index + 1,
+      split.sourceFrame,
+      split.sourceCamera,
+    );
+
+    split.flyers.set(newId, {
+      id: newId,
+      canvas,
+
+      points,
+      colors: message.component_colors?.[newId] || null,
+
+      finalPoints,
+      finalColors: message.final_colors?.[newId] || null,
+      finalFrame: inferFrame(finalPoints),
+
+      /*
+       * Screen-space endpoints.
+       */
+      startLeft: sourceRect.left,
+      startTop: sourceRect.top,
+      startWidth: sourceRect.width,
+      startHeight: sourceRect.height,
+
+      targetLeft: targetRect.left,
+      targetTop: targetRect.top,
+      targetWidth: targetRect.width,
+      targetHeight: targetRect.height,
+
+      /*
+       * Camera endpoints. The world-frame start is shared
+       * (split.sourceFrame); the end is this component's own
+       * fitted frame.
+       */
+      targetCamera: copyCamera(`extra:memory:${newId}`),
+
+      seriesIndex: index + 1,
+    });
+  });
+}
+
+function drawMemorySplit(travelProgress, finalAlpha) {
+  const split = state.memorySplit;
+  if (!split?.flyers) return;
+
+  const travel = clamp(Number(travelProgress) || 0, 0, 1);
+  const alpha = clamp(Number(finalAlpha) || 0, 0, 1);
+
+  /*
+   * Has the travelling component reached its new card?
+   */
+  const docked = travel >= 0.999;
+
+  for (const flyer of split.flyers.values()) {
+    /*
+     * 1. SCREEN-SPACE INTERPOLATION
+     *
+     * Start as the exact hero canvas, finish as the exact
+     * destination card canvas.
+     */
+    const left = lerp(flyer.startLeft, flyer.targetLeft, travel);
+    const top = lerp(flyer.startTop, flyer.targetTop, travel);
+    const width = lerp(flyer.startWidth, flyer.targetWidth, travel);
+    const height = lerp(flyer.startHeight, flyer.targetHeight, travel);
+
+    flyer.canvas.style.left = `${left}px`;
+    flyer.canvas.style.top = `${top}px`;
+    flyer.canvas.style.width = `${width}px`;
+    flyer.canvas.style.height = `${height}px`;
+
+    /*
+     * 2. WORLD-FRAME INTERPOLATION
+     *
+     * There is no RF transform in a split: the points keep their
+     * coordinates. Zooming the frame from the whole model's bounds
+     * to the component's own bounds makes the component "grow into"
+     * its card as it travels.
+     */
+    const frame = interpolateMergeFrame(
+      split.sourceFrame,
+      flyer.finalFrame,
+      travel,
+      split.is_3d,
+    );
+
+    /*
+     * 3. CAMERA INTERPOLATION
+     */
+    const camera = interpolateCamera(
+      split.sourceCamera,
+      flyer.targetCamera,
+      travel,
+    );
+
+    drawMemoryMergeFlyer(
+      flyer.canvas,
+      flyer.points,
+      flyer.colors,
+      split,
+      flyer.seriesIndex,
+      frame,
+      camera,
+    );
+
+    /*
+     * At the docking frame drawMemorySplitDock() draws these points
+     * into the real card canvas; remove the flying copy.
+     */
+    flyer.canvas.style.opacity = docked ? "0" : "1";
+  }
+
+  if (docked) {
+    drawMemorySplitDock(alpha);
+  }
+}
+
+function drawMemorySplitDock(finalAlpha) {
+  const split = state.memorySplit;
+  if (!split?.flyers) return;
+
+  for (const flyer of split.flyers.values()) {
+    const host = memoryExtraViz(flyer.id);
+    if (!host) continue;
+
+    /*
+     * Crossfade the travelled source subset into the committed
+     * component GridObjectModel inside the new card.
+     */
+    const groups = [
+      {
+        label: null,
+        points: flyer.points,
+        colors: flyer.colors,
+        series_index: flyer.seriesIndex,
+        alpha: 1 - finalAlpha,
+      },
+      {
+        label: null,
+        points: flyer.finalPoints,
+        colors: flyer.finalColors,
+        series_index: flyer.seriesIndex,
+        alpha: finalAlpha,
+      },
+    ];
+
+    const visualization = split.is_3d
+      ? {
+          kind: "point_cloud",
+          groups,
+          projections: false,
+          frame: flyer.finalFrame,
+        }
+      : {
+          kind: "planar_cloud",
+          groups,
+          frame: flyer.finalFrame,
+        };
+
+    renderVisualization(
+      host,
+      visualization,
+      `extra:memory:${flyer.id}`,
+    );
+  }
+}
+
+function cleanupMemorySplitFlyers() {
+  const split = state.memorySplit;
+  if (!split?.flyers) return;
+
+  for (const flyer of split.flyers.values()) {
+    flyer.canvas?.remove();
+  }
+
+  split.flyers.clear();
+}
+
+function finishMemorySplit() {
+  const split = state.memorySplit;
+  if (!split) return;
+
+  cleanupMemorySplitFlyers();
+
+  /*
+   * The hero panel and the split graph's old gallery card stay
+   * hidden: the split graph no longer exists in memory, so showing
+   * either again would flash stale content. renderFrame() unhides
+   * the hero panel with the next normal frame, and the next Memory
+   * snapshot removes the stale card.
+   */
+  state.memorySplit = null;
+}
+
+function handleMemorySplit(message) {
+  if (message.type === "memory_split_begin") {
+    // If an old animation somehow got interrupted, clean it up first.
+    if (state.memorySplit) {
+      finishMemorySplit();
+    }
+
+    /*
+     * The animation launches from the main MLH panel: the model that
+     * split is the single remaining match, so it is what the hero
+     * panel is showing. Fall back to the model's own gallery card if
+     * the hero panel has no canvas (e.g. a placeholder is shown).
+     */
+    const heroCanvas = el.montyViz.querySelector("canvas");
+    const sourceCanvas =
+      heroCanvas || memoryExtraCanvas(message.source_id);
+
+    if (!sourceCanvas) return;
+
+    const fromHero = Boolean(heroCanvas);
+
+    const sourceFrame =
+      (fromHero
+        ? state.frame?.monty?.frame
+        : memoryExtraRecord(message.source_id)?.frame)
+      || inferFrame(message.source_points || []);
+
+    const selectors = state.frame?.selectors;
+
+    const sourceCameraKey = fromHero
+      ? `monty:${selectors?.active_lm}:${selectors?.active_channel}`
+      : `extra:memory:${message.source_id}`;
+
+    state.memorySplit = {
+      ...message,
+      sourceCanvas,
+      sourceFrame,
+      sourceCamera: copyCamera(sourceCameraKey),
+      flyers: new Map(),
+    };
+
+    beginMemorySplitFlyers(message);
+
+    if (!state.memorySplit.flyers.size) {
+      state.memorySplit = null;
+      return;
+    }
+
+    /*
+     * The flyers start stacked exactly on the source canvas with its
+     * frame and camera, so together they reproduce the recognized
+     * model recolored into its components. Hide the original
+     * drawings underneath; the split graph no longer exists.
+     */
+    if (fromHero) {
+      el.montyViz.style.visibility = "hidden";
+    }
+
+    const staleHost = memoryExtraViz(message.source_id);
+    if (staleHost) {
+      staleHost.style.visibility = "hidden";
+    }
+
+    // Draw frame zero.
+    drawMemorySplit(0, 0);
+    return;
+  }
+
+  if (!state.memorySplit) return;
+
+  if (message.type === "memory_split_frame") {
+    drawMemorySplit(
+      Number(message.travel_progress || 0),
+      Number(message.final_alpha || 0),
+    );
+    return;
+  }
+
+  if (message.type === "memory_split_end") {
+    // Leave each card showing exactly the committed component model.
+    drawMemorySplitDock(1);
+    finishMemorySplit();
   }
 }
 

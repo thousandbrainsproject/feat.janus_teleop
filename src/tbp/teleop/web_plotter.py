@@ -32,8 +32,18 @@ from tbp.teleop.merge_hooks import (
     remove_merge_animation_callback,
 )
 from tbp.teleop.policies import HEADINGS, interactive_policy_for
+from tbp.teleop.split_hooks import (
+    install_split_animation_callback,
+    remove_split_animation_callback,
+)
 from tbp.teleop.web.server import CommandBridge, WebServer
-from tbp.teleop.web.snapshot import SnapshotBuilder, SnapshotHistory, WebChannelView
+from tbp.teleop.web.snapshot import (
+    SnapshotBuilder,
+    SnapshotHistory,
+    WebChannelView,
+    _hsv_to_rgb,
+    _rgb_css,
+)
 
 if TYPE_CHECKING:
     from tbp.monty.context import RuntimeContext
@@ -114,6 +124,7 @@ class WebPlotter:
         self._request_serial = 0
         self._active_request_id: str | None = None
         self._merge_hook_memories: list[Any] = []
+        self._split_hook_memories: list[Any] = []
         self._proposed: list[Action] | None = None
         self._pending_jump_return: np.ndarray | None = None
         self._jump_feedback: str | None = None
@@ -209,24 +220,39 @@ class WebPlotter:
             )
 
     def _install_merge_animation_hooks(self) -> None:
-        """Attach merge telemetry to compatible graph memories."""
+        """Attach merge and split telemetry to compatible graph memories."""
         self._merge_hook_memories = []
+        self._split_hook_memories = []
 
         for lm in self._model().learning_modules:
             memory = getattr(lm, "graph_memory", None)
 
-            if memory is not None and install_merge_animation_callback(
+            if memory is None:
+                continue
+
+            if install_merge_animation_callback(
                 memory,
                 self._animate_graph_merge,
             ):
                 self._merge_hook_memories.append(memory)
 
+            if install_split_animation_callback(
+                memory,
+                self._animate_graph_split,
+            ):
+                self._split_hook_memories.append(memory)
+
     def _remove_merge_animation_hooks(self) -> None:
-        """Detach merge callbacks installed by this plotter."""
+        """Detach merge and split callbacks installed by this plotter."""
         for memory in self._merge_hook_memories:
             remove_merge_animation_callback(memory)
 
         self._merge_hook_memories = []
+
+        for memory in self._split_hook_memories:
+            remove_split_animation_callback(memory)
+
+        self._split_hook_memories = []
 
     @staticmethod
     def _memory_display_points(
@@ -540,6 +566,250 @@ class WebPlotter:
         self._server.publish(
             {
                 "type": "memory_merge_end",
+            }
+        )
+
+    @staticmethod
+    def _hsv_css_colors(
+        hsv: np.ndarray | None,
+        n_points: int,
+    ) -> list[str] | None:
+        """Convert per-node Monty HSV rows into browser-ready CSS colors.
+
+        Returns:
+            One CSS color string per node, or ``None`` when the rows are
+            absent or do not align with the given number of points.
+        """
+        if hsv is None:
+            return None
+
+        hsv = np.asarray(hsv, dtype=float)
+
+        if hsv.ndim != 2 or hsv.shape[0] != n_points or hsv.shape[1] < 3:
+            return None
+
+        return [_rgb_css(_hsv_to_rgb(row[:3])) for row in hsv]
+
+    def _prepare_split_components(
+        self,
+        event: dict[str, Any],
+        new_graph_ids: tuple[str, ...],
+        source_points: np.ndarray,
+        source_colors: list[str] | None,
+        *,
+        is_3d: bool,
+    ) -> dict[str, dict[str, Any]]:
+        """Build the display-ready start and end state of every component.
+
+        A component's start positions are the exact node subset of the source
+        model (as displayed in the MLH panel); its end state is the committed
+        component GridObjectModel.
+
+        Returns:
+            Per-payload-key dicts (``component_points``, ``component_colors``,
+            ``final_points``, ``final_colors``), each keyed by new graph id.
+        """
+        payload: dict[str, dict[str, Any]] = {
+            "component_points": {},
+            "component_colors": {},
+            "final_points": {},
+            "final_colors": {},
+        }
+
+        for new_graph_id in new_graph_ids:
+            component = event["components"].get(new_graph_id)
+
+            if component is None:
+                continue
+
+            node_ids = np.asarray(component["node_ids"], dtype=int)
+
+            if not node_ids.size or node_ids.max() >= len(source_points):
+                continue
+
+            payload["component_points"][new_graph_id] = (
+                self._memory_display_points(
+                    source_points[node_ids],
+                    is_3d,
+                )
+            )
+
+            if source_colors is not None:
+                payload["component_colors"][new_graph_id] = [
+                    source_colors[index] for index in node_ids
+                ]
+
+            committed_points = np.asarray(
+                component["points"],
+                dtype=float,
+            )
+
+            payload["final_points"][new_graph_id] = (
+                self._memory_display_points(
+                    committed_points,
+                    is_3d,
+                )
+            )
+
+            committed_colors = self._hsv_css_colors(
+                component.get("hsv"),
+                len(committed_points),
+            )
+
+            if committed_colors is not None:
+                payload["final_colors"][new_graph_id] = committed_colors
+
+        return payload
+
+    def _animate_graph_split(
+        self,
+        *,
+        memory: Any,
+        graph_id: str,
+        new_graph_ids: tuple[str, ...],
+        channels: dict[str, Any],
+    ) -> None:
+        """Stream a split (fork) animation from the MLH view into the gallery.
+
+        Unlike a merge, a split involves no reference-frame transform: each
+        component keeps the source graph's coordinates. The browser therefore
+        does all the visual work (the component point clouds start stacked on
+        the main MLH panel and physically travel into freshly created Memory
+        cards); the frames streamed from here only pace the animation and
+        keep Monty paused until it finishes, mirroring the merge animation.
+        """
+        if self._channel_view is None or self._server is None or not channels:
+            return
+
+        # Just like the merge animation, only animate splits belonging
+        # to the LM currently selected in Teleop.
+        selected_memory = getattr(
+            self._channel_view.lm,
+            "graph_memory",
+            None,
+        )
+
+        if memory is not selected_memory:
+            return
+
+        # Prefer the selected input channel. If the split graph does not
+        # contain it, use the first channel represented by the split event.
+        channel = self._channel_view.channel
+
+        if channel not in channels:
+            channel = next(iter(channels))
+
+        event = channels[channel]
+
+        source_points = np.asarray(
+            event["source_points"],
+            dtype=float,
+        )
+
+        if source_points.ndim != 2 or not source_points.size:
+            return
+
+        is_3d = (
+            source_points.shape[1] >= 3
+            and not np.allclose(source_points[:, 2], 0.0)
+        )
+
+        source_colors = self._hsv_css_colors(
+            event.get("source_hsv"),
+            len(source_points),
+        )
+
+        components = self._prepare_split_components(
+            event,
+            new_graph_ids,
+            source_points,
+            source_colors,
+            is_3d=is_3d,
+        )
+
+        if not components["component_points"]:
+            return
+
+        # Tell the browser a split animation is starting.
+        #
+        # The browser gets only display-ready coordinates; component
+        # membership and committed models were computed here in Python.
+        self._server.publish(
+            {
+                "type": "memory_split_begin",
+                "source_id": graph_id,
+                "new_graph_ids": list(new_graph_ids),
+                "is_3d": is_3d,
+                "source_points": self._memory_display_points(
+                    source_points,
+                    is_3d,
+                ),
+                **components,
+            }
+        )
+
+        # ------------------------------------------------------------
+        # Animation timing.
+        #
+        # First 80%:
+        #     the component clouds travel from the MLH panel into
+        #     their new Memory cards
+        #
+        # Last 20%:
+        #     crossfade the travelled subsets into the actual committed
+        #     component GridObjectModels.
+        # ------------------------------------------------------------
+        n_frames = 40
+        travel_end = 0.80
+        frame_delay = 0.06
+
+        for frame in range(n_frames + 1):
+            overall_u = frame / n_frames
+
+            # Phase 1: physical travel.
+            travel_u = min(
+                overall_u / travel_end,
+                1.0,
+            )
+
+            # Smoothstep.
+            travel_t = (
+                travel_u
+                * travel_u
+                * (3.0 - 2.0 * travel_u)
+            )
+
+            # Phase 2: reveal the actual committed component graphs.
+            if overall_u <= travel_end:
+                final_u = 0.0
+            else:
+                final_u = (
+                    overall_u - travel_end
+                ) / (1.0 - travel_end)
+
+            final_alpha = (
+                final_u
+                * final_u
+                * (3.0 - 2.0 * final_u)
+            )
+
+            self._server.publish(
+                {
+                    "type": "memory_split_frame",
+                    "travel_progress": travel_t,
+                    "final_alpha": final_alpha,
+                }
+            )
+
+            time.sleep(frame_delay)
+
+        # Leave the freshly forked models on screen for a moment before
+        # Monty is allowed to continue.
+        time.sleep(1.0)
+
+        self._server.publish(
+            {
+                "type": "memory_split_end",
             }
         )
 
