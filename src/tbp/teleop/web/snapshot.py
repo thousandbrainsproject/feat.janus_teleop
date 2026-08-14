@@ -455,7 +455,7 @@ class SnapshotBuilder:
         self.channel_view = channel_view
         self.history = history
 
-    def _memory_extras(self, limit: int = 8) -> list[dict[str, Any]]:
+    def _memory_extras(self, limit: int | None = 8) -> list[dict[str, Any]]:
         """Build Memory thumbnails for the currently selected learning module."""
         lm = self.channel_view.lm
 
@@ -486,7 +486,9 @@ class SnapshotBuilder:
 
         extras = []
 
-        for model_id in model_ids[:limit]:
+        visible_model_ids = model_ids if limit is None else model_ids[:limit]
+
+        for model_id in visible_model_ids:
             channels = list(lm.get_input_channels_in_graph(model_id))
 
             if not channels:
@@ -628,6 +630,7 @@ class SnapshotBuilder:
             monty, details = self._inference_views(jump_proposed=jump_proposed)
             phase = "matching"
         feature = self._feature(self.channel_view.channel)
+        stored_models = self._memory_extras(limit=None)
         return {
             "type": "frame",
             "protocol": PROTOCOL_VERSION,
@@ -672,7 +675,8 @@ class SnapshotBuilder:
             # Extension lane: new semantic widgets can be appended here without
             # changing the core three-column protocol. The browser resolves each
             # record through its renderer registry.
-            "extras": self._memory_extras(),
+            "extras": stored_models[:8],
+            "stored_models": stored_models,
         }
 
     def _simulator(

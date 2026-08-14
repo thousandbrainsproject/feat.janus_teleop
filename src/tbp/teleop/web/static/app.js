@@ -35,6 +35,17 @@ const el = {
   endButton: $("#end-button"),
   jumpNote: $("#jump-note"),
   toast: $("#toast"),
+  viewMenuButton: $("#view-menu-button"),
+  viewDrawer: $("#view-drawer"),
+  viewDrawerClose: $("#view-drawer-close"),
+  viewDemo: $("#view-demo"),
+  viewStoredModels: $("#view-stored-models"),
+  storedModelsView: $("#stored-models-view"),
+  storedModelsGrid: $("#stored-models-grid"),
+  storedModelsCount: $("#stored-models-count"),
+  storedPrev: $("#stored-prev"),
+  storedNext: $("#stored-next"),
+  storedPageLabel: $("#stored-page-label"),
 };
 
 const state = {
@@ -48,7 +59,11 @@ const state = {
   memoryMerge: null,
   memorySplit: null,
   readySent: false,
+  viewMode: "demo",
+  storedPage: 0,
 };
+
+const STORED_MODELS_PAGE_SIZE = 60;
 
 const rendererRegistry = new Map();
 
@@ -404,6 +419,9 @@ function renderFrame(frame) {
 
   renderDetails(details);
   renderExtras(frame.extras || []);
+  if (state.viewMode === "stored") {
+    renderStoredModels(frame.stored_models || []);
+  }
   renderControls(controls);
   renderActionState();
 }
@@ -567,7 +585,9 @@ registerRenderer("point_cloud", (host, initial, key) => {
   let lastInteractionTime = previousTime;
 
   const isMemoryThumbnail = () =>
-    cameraKey.startsWith("extra:memory:");
+    cameraKey.startsWith("extra:memory:")
+    || cameraKey.startsWith("stored:")
+    || cameraKey.startsWith("stored-modal:");
 
   const noteInteraction = () => {
     lastInteractionTime = performance.now();
@@ -1614,6 +1634,204 @@ function legendSwatchBackground(index) {
     offset += length;
   });
   return `repeating-linear-gradient(90deg, ${stops.join(", ")})`;
+}
+
+function setViewDrawer(open) {
+  el.viewDrawer?.classList.toggle("open", open);
+  el.viewDrawer?.setAttribute("aria-hidden", String(!open));
+  el.viewMenuButton?.setAttribute("aria-expanded", String(open));
+}
+
+function setViewMode(mode) {
+  const stored = mode === "stored";
+  state.viewMode = stored ? "stored" : "demo";
+
+  document.body.classList.toggle("stored-models-mode", stored);
+  el.storedModelsView?.classList.toggle("hidden", !stored);
+  el.viewDemo?.classList.toggle("active", !stored);
+  el.viewStoredModels?.classList.toggle("active", stored);
+  setViewDrawer(false);
+
+  if (stored) {
+    state.storedPage = 0;
+    renderStoredModels(state.frame?.stored_models || []);
+  }
+}
+
+function cleanupStoredModels() {
+  if (!el.storedModelsGrid) return;
+  for (const host of el.storedModelsGrid.querySelectorAll('[data-stored-viz="true"]')) {
+    host._rendererHandle?.cleanup?.();
+  }
+}
+
+function openStoredModelModal(item) {
+  const backdrop =
+    document.createElement("div");
+
+  backdrop.className =
+    "stored-model-modal-backdrop";
+
+
+  const modal =
+    document.createElement("section");
+
+  modal.className =
+    "stored-model-modal panel";
+
+
+  const head =
+    document.createElement("div");
+
+  head.className =
+    "stored-model-modal-head";
+
+
+  const title =
+    document.createElement("strong");
+
+  title.textContent =
+    item.title || item.id;
+
+
+  const closeButton =
+    document.createElement("button");
+
+  closeButton.className =
+    "ghost-button";
+
+  closeButton.type =
+    "button";
+
+  closeButton.textContent =
+    "Close";
+
+
+  const host =
+    document.createElement("div");
+
+  host.className =
+    "viz-host stored-model-modal-viz";
+
+
+  head.append(
+    title,
+    closeButton,
+  );
+
+  modal.append(
+    head,
+    host,
+  );
+
+  backdrop.append(modal);
+  document.body.append(backdrop);
+
+
+  /*
+   * Reuse the exact same visualization renderer.
+   *
+   * Point clouds retain drag-to-rotate and wheel-to-zoom.
+   */
+  renderVisualization(
+    host,
+    item,
+    `stored-modal:${item.id}`,
+  );
+
+
+  const close = () => {
+    host._rendererHandle
+      ?.cleanup?.();
+
+    backdrop.remove();
+
+    document.removeEventListener(
+      "keydown",
+      onKeyDown,
+    );
+  };
+
+
+  const onKeyDown = (event) => {
+    if (event.key === "Escape") {
+      close();
+    }
+  };
+
+
+  closeButton.addEventListener(
+    "click",
+    close,
+  );
+
+
+  /*
+   * Clicking the dark area outside the modal also closes it.
+   */
+  backdrop.addEventListener(
+    "click",
+    (event) => {
+      if (event.target === backdrop) {
+        close();
+      }
+    },
+  );
+
+
+  document.addEventListener(
+    "keydown",
+    onKeyDown,
+  );
+}
+
+function renderStoredModels(models) {
+  if (!el.storedModelsGrid) return;
+
+  const total = models.length;
+  const totalPages = Math.max(1, Math.ceil(total / STORED_MODELS_PAGE_SIZE));
+  state.storedPage = clamp(state.storedPage, 0, totalPages - 1);
+
+  const start = state.storedPage * STORED_MODELS_PAGE_SIZE;
+  const pageModels = models.slice(start, start + STORED_MODELS_PAGE_SIZE);
+
+  cleanupStoredModels();
+  el.storedModelsGrid.replaceChildren();
+
+  for (const item of pageModels) {
+    const card = document.createElement("article");
+    card.className = "panel channel-card stored-model-card";
+
+    card.addEventListener(
+      "click",
+      () => openStoredModelModal(item),
+    );
+
+    const head = document.createElement("div");
+    head.className = "channel-card-head";
+
+    const title = document.createElement("strong");
+    title.textContent = item.title || item.id;
+    head.append(title);
+
+    const host = document.createElement("div");
+    host.className = "viz-host mini-viz";
+    host.dataset.storedViz = "true";
+
+    card.append(head, host);
+    el.storedModelsGrid.append(card);
+
+    renderVisualization(
+      host,
+      item,
+      `stored:${item.id}`,
+    );
+  }
+
+  el.storedModelsCount.textContent = `${total} model${total === 1 ? "" : "s"}`;
+  el.storedPageLabel.textContent = `Page ${state.storedPage + 1} of ${totalPages}`;
+  el.storedPrev.disabled = state.storedPage === 0;
+  el.storedNext.disabled = state.storedPage >= totalPages - 1;
 }
 
 function renderExtras(extras) {
@@ -3088,6 +3306,21 @@ function chooseAction(name) {
   send({ type: "action", request_id: request.request_id, name });
 }
 
+el.viewMenuButton?.addEventListener("click", () => {
+  setViewDrawer(!el.viewDrawer.classList.contains("open"));
+});
+el.viewDrawerClose?.addEventListener("click", () => setViewDrawer(false));
+el.viewDemo?.addEventListener("click", () => setViewMode("demo"));
+el.viewStoredModels?.addEventListener("click", () => setViewMode("stored"));
+el.storedPrev?.addEventListener("click", () => {
+  state.storedPage = Math.max(0, state.storedPage - 1);
+  renderStoredModels(state.frame?.stored_models || []);
+});
+el.storedNext?.addEventListener("click", () => {
+  state.storedPage += 1;
+  renderStoredModels(state.frame?.stored_models || []);
+});
+
 el.lmSelect.addEventListener("change", () => send({ type: "select_lm", id: el.lmSelect.value }));
 el.channelSelect.addEventListener("change", () => send({ type: "select_channel", id: el.channelSelect.value }));
 $$('.direction').forEach((button) => button.addEventListener("click", () => chooseAction(button.dataset.action)));
@@ -3115,6 +3348,10 @@ el.stepSlider.addEventListener("input", () => {
 });
 
 document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && el.viewDrawer?.classList.contains("open")) {
+    setViewDrawer(false);
+    return;
+  }
   if (isEditing(event.target)) return;
 
   // Prevent browser scrolling while keyboard-controlling Monty,

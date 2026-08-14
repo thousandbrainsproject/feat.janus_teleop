@@ -79,6 +79,22 @@
       </section>
     </main>
 
+    <section id="stored-models-view" class="stored-models-view hidden" aria-labelledby="stored-models-title">
+      <div class="stored-models-head">
+        <div>
+          <span class="eyebrow">Memory</span>
+          <h1 id="stored-models-title">Stored Models</h1>
+          <p id="stored-models-count">0 models</p>
+        </div>
+        <div class="stored-models-pager" aria-label="Stored model pages">
+          <button id="stored-prev" class="ghost-button" type="button" aria-label="Previous 60 models">←</button>
+          <span id="stored-page-label">Page 1 of 1</span>
+          <button id="stored-next" class="ghost-button" type="button" aria-label="Next 60 models">→</button>
+        </div>
+      </div>
+      <div id="stored-models-grid" class="stored-models-grid"></div>
+    </section>
+
     <footer class="control-dock">
       <div class="dock-status">
         <span class="eyebrow">Visualization Mode</span>
@@ -94,8 +110,27 @@
         <button id="jump-button" class="secondary-button hidden" type="button">Jump <kbd>Space</kbd></button>
         <button id="end-button" class="danger-button" type="button" disabled>End episode <kbd>Del</kbd></button>
       </div>
+      <button id="view-menu-button" class="view-menu-button" type="button" aria-label="Open view menu" aria-expanded="false" aria-controls="view-drawer"><img src="/static/logo.png" alt="" aria-hidden="true"></button>
     </footer>
   </div>
+
+  <aside id="view-drawer" class="view-drawer" aria-label="View menu" aria-hidden="true">
+    <div class="view-drawer-head">
+      <div>
+        <span class="eyebrow">View</span>
+        <strong>Monty Live</strong>
+      </div>
+      <button id="view-drawer-close" class="ghost-button" type="button" aria-label="Close view menu">×</button>
+    </div>
+    <button id="view-demo" class="view-option active" type="button">
+      <strong>DEMO</strong>
+      <span>Live demo dashboard</span>
+    </button>
+    <button id="view-stored-models" class="view-option" type="button">
+      <strong>Stored Models</strong>
+      <span>Browse every model in Memory</span>
+    </button>
+  </aside>
 
   <div id="jump-note" class="jump-note" role="status" aria-live="polite"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
