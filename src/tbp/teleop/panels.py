@@ -10,9 +10,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 import numpy as np
 import numpy.typing as npt
+from matplotlib.cm import ScalarMappable
 from matplotlib.gridspec import GridSpecFromSubplotSpec
 from tbp.monty.frameworks.models.two_d_sensor_module import TwoDSensorModule
 from tbp.monty.frameworks.sensors import SensorID
@@ -31,6 +33,8 @@ from tbp.teleop.helpers import (
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
+    from matplotlib.colorbar import Colorbar
+    from matplotlib.colors import Colormap, Normalize
     from matplotlib.figure import Figure
     from tbp.monty.frameworks.agents import AgentID
     from tbp.monty.frameworks.models.abstract_monty_classes import (
@@ -175,7 +179,10 @@ class MontyPanel:
     the "Input Feature" corner inset stacked over it. During an exploratory step it
     draws the selected channel's buffered points (a flat edge cloud for a 2D sensor
     module, else a 3D cube with three head-on projections); during a matching step it
-    draws the displayed LM's most likely hypothesis graph and location marker; otherwise
+    draws the displayed LM's most likely hypothesis graph and location marker (a 3D
+    graph's nodes are colored by the accumulated match evidence annotated on their
+    voxels when the model carries such annotations, with a diverging colorbar centered
+    at zero); otherwise
     a centered placeholder. Axes are rebuilt only when the layout or projection changes
     (a matplotlib axis cannot switch between 2D and 3D in place), to avoid flicker. The
     selection and per-channel features come from a `ChannelView`.
@@ -200,6 +207,7 @@ class MontyPanel:
         self._projection: str | None = None
         self._proj_axes: list[Axes] = []
         self._inset: FeatureInset | None = None
+        self._evidence_cbar: Colorbar | None = None
 
     def draw_placeholder(self, message: str) -> None:
         """Draw a centered placeholder message in the Monty panel.
@@ -244,7 +252,7 @@ class MontyPanel:
             title_fontsize=None,
         )
 
-    def draw_mlh(self) -> None:
+    def draw_mlh(self, *, jump_proposed: bool = False) -> None:
         """Render the most likely hypothesis graph and its location marker.
 
         Uses the selected channel's stored graph when that channel is part of the MLH
@@ -252,6 +260,11 @@ class MontyPanel:
         MLH" placeholder when there is no current hypothesis or the graph cannot be
         retrieved. Planar graphs are drawn as edge-oriented segments; all other graphs
         as a 3D point cloud.
+
+        Args:
+            jump_proposed: Whether the model proposed a hypothesis-testing jump this
+                step. When it did, the jump's target location is marked with a large
+                green point in the hypothesis view.
         """
         lm = self.channel_view.lm
         graph = None
@@ -272,12 +285,48 @@ class MontyPanel:
             return
 
         color = self._mlh_marker_color(mlh, lm.object_evidence_threshold)
+        jump_target = self._jump_target_on_model(mlh) if jump_proposed else None
         if is_3d(pos):
             ax = self._ensure_projection("3d")
-            self._show_mlh_3d(ax, mlh, pos, color)
+            self._show_mlh_3d(ax, mlh, graph, pos, color)
         else:
             ax = self._ensure_projection(None)
             self._show_mlh_2d(ax, mlh, graph, pos, color)
+        if jump_target is not None:
+            self._mark_jump_target(ax, jump_target, three_d=is_3d(pos))
+
+    @staticmethod
+    def _mark_jump_target(
+        ax: Axes, target: npt.NDArray[np.float64], *, three_d: bool
+    ) -> None:
+        """Mark the proposed jump's target with a large green point.
+
+        Drawn over the already-rendered MLH view, following the same axis
+        conventions as its markers (Y, X, Z in 3D; X, Y in 2D).
+
+        Args:
+            ax: The Monty axis the MLH view was drawn on.
+            target: The `(3,)` model-frame target location of the proposed jump.
+            three_d: Whether the axis is the 3D point-cloud view.
+        """
+        if three_d:
+            ax.scatter(
+                target[1],
+                target[0],
+                target[2],
+                c="green",
+                s=60,
+                depthshade=False,
+            )
+        else:
+            ax.plot(
+                target[0],
+                target[1],
+                "o",
+                color="green",
+                markersize=10,
+                zorder=4,
+            )
 
     def draw_feature_inset(self) -> None:
         """Draw the Monty section's "Input Feature" inset for the selected channel."""
@@ -289,6 +338,7 @@ class MontyPanel:
 
     def _clear_axes(self) -> None:
         """Remove the main Monty axis and any projection axes below it."""
+        self._remove_evidence_colorbar()
         self._ax.remove()
         for ax in self._proj_axes:
             ax.remove()
@@ -380,6 +430,46 @@ class MontyPanel:
         sm_channels = [c for c in channels if sender_types.get(c) == "SM"]
         return sm_channels[0] if sm_channels else None
 
+    def _jump_target_on_model(self, mlh: dict) -> npt.NDArray[np.float64] | None:
+        """The proposed jump's target location, in the MLH graph's model frame.
+
+        The displayed LM's goal-state generator stores the jump's surface target in
+        body/world coordinates (`proposed_surface_loc`). A hypothesis-testing goal
+        is generated on the same step it is proposed, so the currently sensed
+        location and the MLH's model-frame location are the corresponding pair the
+        GSG used to build the goal; rotating the world-frame displacement from the
+        sensed location back by the MLH rotation therefore recovers the target in
+        model coordinates, where the hypothesis view is drawn.
+
+        Args:
+            mlh: The current most likely hypothesis.
+
+        Returns:
+            The `(3,)` target location in the model frame, or `None` when the
+            displayed LM carries no GSG goal (e.g. the goal was consumed or the LM
+            has no GSG) or the goal was built for a different graph than the MLH.
+        """
+        lm = self.channel_view.lm
+        goal = getattr(getattr(lm, "gsg", None), "output_goal", None)
+        info = getattr(goal, "info", None)
+        if not info:
+            return None
+        surface_loc = info.get("proposed_surface_loc")
+        hypothesis = info.get("hypothesis_to_test")
+        if surface_loc is None or hypothesis is None:
+            return None
+        if hypothesis.get("graph_id") != mlh.get("graph_id"):
+            return None
+        sensed_loc = lm.buffer.get_current_location(input_channel="first")
+        if sensed_loc is None:
+            return None
+        displacement = np.asarray(surface_loc, dtype=float) - np.asarray(
+            sensed_loc, dtype=float
+        )
+        return np.asarray(mlh["location"], dtype=float) + mlh["rotation"].apply(
+            displacement
+        )
+
     @staticmethod
     def _mlh_marker_color(mlh: dict, evidence_threshold: float | None) -> str:
         """Color the MLH marker by whether its evidence clears the threshold.
@@ -389,25 +479,43 @@ class MontyPanel:
             evidence_threshold: The object evidence threshold, or `None`.
 
         Returns:
-            `"red"` when above threshold (or threshold unknown), else `"gray"`.
+            Bright purple when above threshold (or threshold unknown), else `"gray"`.
         """
         if evidence_threshold is None:
-            return "red"
-        return "red" if mlh["evidence"] > evidence_threshold else "gray"
+            return "#BF00FF"
+        return "#BF00FF" if mlh["evidence"] > evidence_threshold else "gray"
 
     def _show_mlh_3d(
-        self, ax: Axes, mlh: dict, pos: npt.NDArray[np.float64], mlh_color: str
+        self,
+        ax: Axes,
+        mlh: dict,
+        graph: GraphObjectModel,
+        pos: npt.NDArray[np.float64],
+        mlh_color: str,
     ) -> None:
         """Render a 3D graph as a point cloud with the MLH location marked.
+
+        When the graph's model carries match-evidence annotations (accumulated on
+        its voxels during inference), each node is colored by its voxel's
+        accumulated evidence on a diverging scale centered at zero, with
+        never-annotated voxels in yellow. Without annotations the cloud is plain
+        black.
 
         Args:
             ax: The 3D Monty axis.
             mlh: The current most likely hypothesis.
+            graph: The MLH graph object model (the source of the match-evidence
+                annotations).
             pos: The graph node positions, shape `(N, 3)`.
             mlh_color: The MLH location marker color.
         """
         ax.cla()
-        ax.scatter(pos[:, 1], pos[:, 0], pos[:, 2], c="black", s=2)
+        evidence = self._match_evidence_sums(graph, len(pos))
+        if evidence is None:
+            self._remove_evidence_colorbar()
+            ax.scatter(pos[:, 1], pos[:, 0], pos[:, 2], c="black", s=2)
+        else:
+            self._scatter_match_evidence(ax, pos, evidence)
         ax.scatter(
             mlh["location"][1],
             mlh["location"][0],
@@ -424,6 +532,105 @@ class MontyPanel:
         )
         ax.set_axis_off()
         ax.set_aspect("equal")
+
+    @staticmethod
+    def _match_evidence_sums(
+        graph: GraphObjectModel, n: int
+    ) -> npt.NDArray[np.float64] | None:
+        """Return the per-node accumulated match evidence, or `None` if unavailable.
+
+        The model accumulates match evidence on its voxels during inference; each
+        graph node reads the running evidence sum of the voxel containing it. Nodes
+        whose voxel was never annotated read NaN.
+
+        Args:
+            graph: The graph object model to read annotations from.
+            n: The expected number of nodes (must match the positions drawn).
+
+        Returns:
+            The `(n,)` per-node evidence sums (NaN where unannotated), or `None`
+            when the model has no match-evidence API (e.g. a Monty checkout
+            without it), no annotations yet, or a mismatched node count.
+        """
+        get_match_evidence = getattr(graph, "get_match_evidence", None)
+        if get_match_evidence is None:
+            return None
+        evidence_sums, _counts = get_match_evidence()
+        evidence_sums = np.asarray(evidence_sums, dtype=float)
+        if evidence_sums.shape != (n,) or np.isnan(evidence_sums).all():
+            return None
+        return evidence_sums
+
+    def _scatter_match_evidence(
+        self,
+        ax: Axes,
+        pos: npt.NDArray[np.float64],
+        evidence: npt.NDArray[np.float64],
+    ) -> None:
+        """Draw the graph nodes colored by their voxels' accumulated match evidence.
+
+        Annotated nodes are colored on a diverging scale symmetric around zero
+        (blue = positive evidence, red = negative), so the hue's meaning is stable
+        even though the limits track the accumulating values each step.
+        Never-annotated nodes are drawn in yellow. The shared colorbar at the
+        panel's right edge is created or rescaled to match.
+
+        Args:
+            ax: The 3D Monty axis.
+            pos: The graph node positions, shape `(N, 3)`.
+            evidence: The `(N,)` per-node evidence sums, NaN where unannotated.
+        """
+        annotated = ~np.isnan(evidence)
+        vmax = max(float(np.max(np.abs(evidence[annotated]))), 1e-9)
+        norm = mcolors.Normalize(vmin=-vmax, vmax=vmax)
+        cmap = plt.get_cmap("coolwarm_r")
+        plain = pos[~annotated]
+        if plain.size:
+            ax.scatter(plain[:, 1], plain[:, 0], plain[:, 2], c="gold", s=2)
+        matched = pos[annotated]
+        ax.scatter(
+            matched[:, 1],
+            matched[:, 0],
+            matched[:, 2],
+            c=cmap(norm(evidence[annotated])),
+            s=6,
+        )
+        self._update_evidence_colorbar(cmap, norm)
+
+    def _update_evidence_colorbar(self, cmap: Colormap, norm: Normalize) -> None:
+        """Create or rescale the match-evidence colorbar at the panel's right edge.
+
+        The colorbar lives on its own slim figure-level axis so it survives the
+        3D axis being cleared every frame; rescaling mutates the existing
+        mappable's norm, which the colorbar tracks through its callbacks.
+
+        Args:
+            cmap: The colormap the node colors were drawn with.
+            norm: This frame's symmetric normalization.
+        """
+        if self._evidence_cbar is not None:
+            self._evidence_cbar.mappable.set_norm(norm)
+            return
+        bbox = self.spec.get_position(self.fig)
+        height = (bbox.y1 - bbox.y0) * 0.5
+        rect = (
+            bbox.x1 - 0.008,
+            bbox.y0 + (bbox.y1 - bbox.y0 - height) / 2,
+            0.008,
+            height,
+        )
+        cax = self.fig.add_axes(rect)
+        self._evidence_cbar = self.fig.colorbar(
+            ScalarMappable(norm=norm, cmap=cmap), cax=cax
+        )
+        self._evidence_cbar.set_label("match evidence", fontsize=8)
+        cax.tick_params(labelsize=7)
+
+    def _remove_evidence_colorbar(self) -> None:
+        """Remove the match-evidence colorbar (when leaving the annotated 3D view)."""
+        if self._evidence_cbar is not None:
+            self._evidence_cbar.remove()
+            self._evidence_cbar = None
 
     def _show_mlh_2d(
         self,

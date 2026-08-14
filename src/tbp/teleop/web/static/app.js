@@ -34,6 +34,7 @@ const el = {
   stepOutput: $("#step-output"),
   jumpButton: $("#jump-button"),
   endButton: $("#end-button"),
+  jumpNote: $("#jump-note"),
   toast: $("#toast"),
 };
 
@@ -129,6 +130,8 @@ function renderFrame(frame) {
   const { session, selectors, simulator, monty, details, controls } = frame;
   el.stepValue.textContent = session.step;
   el.experimentMode.textContent = `${session.experiment_mode} · ${session.interactive ? "interactive" : "monitor"}`;
+  el.jumpNote.textContent = session.jump_feedback || "";
+  el.jumpNote.classList.toggle("show", Boolean(session.jump_feedback));
   renderPhase(session.phase);
   renderSelectors(selectors);
   renderSimulator(simulator);
@@ -786,12 +789,14 @@ function drawCloud(canvas, data, camera) {
   drawCube(ctx, center, half, project);
   const marks = [];
   (data.groups || []).forEach((group, groupIndex) => {
+    const groupColor = group.color_token ? css(`--${group.color_token}`) : null;
+    const radius = (Number(group.size) || 2.2) * dpr;
     (group.points || []).forEach((point, pointIndex) => {
       const projected = project(point);
       marks.push({
         ...projected,
-        color: group.colors?.[pointIndex] || seriesColor(group.series_index ?? groupIndex),
-        radius: 2.2 * dpr,
+        color: group.colors?.[pointIndex] || groupColor || seriesColor(group.series_index ?? groupIndex),
+        radius,
         alpha: Number(group.alpha ?? 0.9),
       });
     });
@@ -807,9 +812,61 @@ function drawCloud(canvas, data, camera) {
   ctx.globalAlpha = 1;
   if (data.marker?.point) {
     const marker = project(data.marker.point);
-    const color = data.marker.above_threshold ? css("--danger") : css("--muted");
+    const color = data.marker.above_threshold ? css("--mlh") : css("--muted");
     drawCross(ctx, marker.x, marker.y, 7 * dpr, color, 2 * dpr);
   }
+  if (data.jump_target?.point) {
+    const target = project(data.jump_target.point);
+    drawJumpTarget(ctx, target.x, target.y, dpr);
+  }
+  if (data.evidence_scale) {
+    drawEvidenceScale(ctx, data.evidence_scale, width, height, dpr);
+  }
+}
+
+function drawJumpTarget(ctx, x, y, dpr) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, 6 * dpr, 0, Math.PI * 2);
+  ctx.fillStyle = css("--jump");
+  ctx.globalAlpha = 0.95;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.lineWidth = 1.5 * dpr;
+  ctx.strokeStyle = "rgba(9, 12, 16, .85)";
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawEvidenceScale(ctx, scale, width, height, dpr) {
+  const barWidth = 6 * dpr;
+  const barHeight = height * 0.5;
+  const x = width - barWidth - 8 * dpr;
+  const y = (height - barHeight) / 2;
+  const stops = scale.stops || [];
+  // Stops are ordered vmin (bar bottom) to vmax (bar top).
+  const gradient = ctx.createLinearGradient(0, y + barHeight, 0, y);
+  stops.forEach((color, index) => {
+    gradient.addColorStop(stops.length > 1 ? index / (stops.length - 1) : 0, color);
+  });
+  ctx.save();
+  ctx.fillStyle = gradient;
+  ctx.fillRect(x, y, barWidth, barHeight);
+  ctx.strokeStyle = css("--line-strong");
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x, y, barWidth, barHeight);
+  ctx.fillStyle = css("--muted");
+  ctx.font = `${9 * dpr}px Inter, ui-sans-serif, system-ui, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  ctx.fillText(formatNumber(Number(scale.vmax) || 0), x + barWidth / 2, y - 4 * dpr);
+  ctx.textBaseline = "top";
+  ctx.fillText(formatNumber(Number(scale.vmin) || 0), x + barWidth / 2, y + barHeight + 4 * dpr);
+  ctx.translate(x - 6 * dpr, y + barHeight / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textBaseline = "bottom";
+  ctx.fillText(scale.label || "", 0, 0);
+  ctx.restore();
 }
 
 function drawCube(ctx, center, half, project) {
@@ -967,10 +1024,15 @@ function drawPlanar(canvas, data) {
       y,
       7 * dpr,
       data.marker.above_threshold
-        ? css("--danger")
+        ? css("--mlh")
         : css("--muted"),
       2 * dpr,
     );
+  }
+
+  if (data.jump_target?.point) {
+    const [x, y] = project(data.jump_target.point);
+    drawJumpTarget(ctx, x, y, dpr);
   }
 }
 

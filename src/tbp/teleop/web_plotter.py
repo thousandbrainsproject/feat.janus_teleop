@@ -99,6 +99,9 @@ class WebPlotter:
         self._request_serial = 0
         self._active_request_id: str | None = None
         self._merge_hook_memories: list[Any] = []
+        self._proposed: list[Action] | None = None
+        self._pending_jump_return: np.ndarray | None = None
+        self._jump_feedback: str | None = None
 
     @property
     def url(self) -> str | None:
@@ -117,6 +120,9 @@ class WebPlotter:
         self._last_observations = None
         self._last_step = None
         self._supervised_lm_ids = supervised_lm_ids
+        self._proposed = None
+        self._pending_jump_return = None
+        self._jump_feedback = None
         if self._server is None:
             self._server = WebServer(self._bridge, host=self.host, port=self.port)
             self._server.start()
@@ -125,10 +131,25 @@ class WebPlotter:
     
         self._install_merge_animation_hooks()
 
-    def update(self, observations: Observations, step: int) -> None:
-        """Publish one frame and apply monitor pacing without action blocking."""
+    def update(
+        self,
+        observations: Observations,
+        step: int,
+        proposed: list[Action] | None = None,
+    ) -> None:
+        """Publish one frame and apply monitor pacing without action blocking.
+
+        Args:
+            observations: The observations from the most recent step.
+            step: The index of the current step within the episode.
+            proposed: The actions the model computed for the next step. Used to mark
+                a proposed jump's target in the hypothesis view and to notice the
+                undo of a jump that missed the object.
+        """
         model = self._model()
         self._server_or_raise()
+        self._resolve_pending_jump(proposed)
+        self._proposed = proposed
         self._apply_queued_navigation()
         previous_step = self._last_step
         self._last_observations = observations
@@ -143,6 +164,33 @@ class WebPlotter:
         self._publish_frame()
         if not self.interactive:
             self._monitor_pause()
+
+    def _resolve_pending_jump(self, proposed: list[Action] | None) -> None:
+        """Judge the outcome of the previous step's accepted jump, if any.
+
+        A jump that misses the object (or lands inside it) is undone by the motor
+        policy: the step after the jump it proposes a `SetAgentPose` teleport back
+        to the recorded pre-jump position. Spotting that undo here sets the subtle
+        feedback note the browser shows near the controls; any other proposal
+        means the jump landed on the object and no note is shown.
+
+        Args:
+            proposed: The actions the model computed for the next step.
+        """
+        if self._pending_jump_return is None:
+            return
+        return_position, self._pending_jump_return = self._pending_jump_return, None
+        undone = (
+            bool(proposed)
+            and isinstance(proposed[0], SetAgentPose)
+            and np.allclose(
+                np.asarray(proposed[0].location, dtype=float), return_position
+            )
+        )
+        if undone:
+            self._jump_feedback = (
+                "Jump missed the object — returning to the previous position"
+            )
 
     def _install_merge_animation_hooks(self) -> None:
         """Attach merge telemetry to compatible graph memories."""
@@ -524,10 +572,19 @@ class WebPlotter:
         selected = self._wait_for_action(request_id, set(HEADINGS) | set(specials))
         self._active_request_id = None
         server.publish({"type": "action_resolved", "request_id": request_id})
+        # A completed choice clears any lingering jump-outcome note.
+        self._jump_feedback = None
         if selected == END_EPISODE:
             model.deal_with_time_out()
             raise StopIteration
         if selected == JUMP:
+            # Record the pre-jump position so the next update can tell whether
+            # the motor policy undid the jump because it missed the object.
+            agent_id = proposed[0].agent_id
+            state = model.motor_system.action_sequence[-1][1]
+            self._pending_jump_return = np.asarray(
+                state[agent_id].position, dtype=float
+            )
             return proposed
         state = model.motor_system.action_sequence[-1][1]
         chosen = self._policy.compute(ctx, selected, state, self._bridge.step_scale)
@@ -549,6 +606,9 @@ class WebPlotter:
         self._builder = None
         self._channel_view = None
         self._policy = None
+        self._proposed = None
+        self._pending_jump_return = None
+        self._jump_feedback = None
 
     def _wait_for_action(self, request_id: str, valid: set[str]) -> str:
         while True:
@@ -632,6 +692,8 @@ class WebPlotter:
             speed=self._bridge.speed,
             step_scale=self._bridge.step_scale,
             url=self._server.url,
+            jump_proposed=self._is_jump(self._proposed or []),
+            jump_feedback=self._jump_feedback,
         )
         self._server.publish(frame)
 
