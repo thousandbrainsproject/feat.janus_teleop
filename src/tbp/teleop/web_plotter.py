@@ -71,7 +71,7 @@ class WebPlotter:
         host: str = "127.0.0.1",
         port: int = 0,
         open_browser: bool = True,
-        ready_timeout: float = 60.0,
+        ready_timeout: float = 15.0,
     ) -> None:
         """Configure web presentation and control behavior.
 
