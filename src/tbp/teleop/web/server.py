@@ -148,6 +148,7 @@ class WebServer:
         self._latest_frame: dict[str, Any] | None = None
         self._latest_action: dict[str, Any] | None = None
         self._frame_flush_scheduled = False
+        self._client_ready = threading.Event()
 
     @property
     def url(self) -> str:
@@ -171,6 +172,17 @@ class WebServer:
             raise RuntimeError(
                 "Could not start tbp.teleop web server"
             ) from self._startup_error
+
+    def wait_for_client_ready(self, timeout: float | None = None) -> bool:
+        """Block until some browser reports it has rendered its first frame.
+
+        Args:
+            timeout: Maximum seconds to wait, or ``None`` to wait forever.
+
+        Returns:
+            Whether a browser rendered a frame before the timeout expired.
+        """
+        return self._client_ready.wait(timeout)
 
     def publish(self, message: dict[str, Any]) -> None:
         """Store and broadcast state without letting slow browsers backlog Monty."""
@@ -301,6 +313,11 @@ class WebServer:
                         await ws.send_json({"type": "error", "message": "Invalid JSON"})
                         continue
                     if not isinstance(payload, dict):
+                        continue
+                    if payload.get("type") == "client_ready":
+                        # Render confirmation may come from any client, not
+                        # just the controller; it never touches Monty state.
+                        self._client_ready.set()
                         continue
                     if ws is not self._controller:
                         await ws.send_json(

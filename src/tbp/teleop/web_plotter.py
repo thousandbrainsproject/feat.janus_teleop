@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import copy
+import logging
 import time
 import webbrowser
 from typing import TYPE_CHECKING, Any
@@ -48,6 +49,8 @@ if TYPE_CHECKING:
     from tbp.teleop.policies import InteractivePolicy
 
 
+logger = logging.getLogger(__name__)
+
 END_EPISODE = "End episode"
 JUMP = "jump"
 
@@ -68,6 +71,7 @@ class WebPlotter:
         host: str = "127.0.0.1",
         port: int = 0,
         open_browser: bool = True,
+        ready_timeout: float = 60.0,
     ) -> None:
         """Configure web presentation and control behavior.
 
@@ -78,6 +82,10 @@ class WebPlotter:
             host: Interface on which the local web server listens.
             port: TCP port, or ``0`` to reserve an ephemeral port.
             open_browser: Whether initialization opens the UI in a browser tab.
+            ready_timeout: Maximum seconds the experiment waits, before its
+                first step continues, for a browser to render the first frame.
+                The wait applies in monitor mode as well as interactive mode so
+                slow-loading browsers do not miss the start of the experiment.
         """
         self.interactive = interactive
         self.min_delay = min_delay
@@ -85,6 +93,7 @@ class WebPlotter:
         self.host = host
         self.port = port
         self.open_browser = open_browser
+        self.ready_timeout = ready_timeout
 
         self.model: Monty | None = None
         self._channel_view: WebChannelView | None = None
@@ -93,6 +102,7 @@ class WebPlotter:
         self._policy: InteractivePolicy | None = None
         self._bridge = CommandBridge()
         self._server: WebServer | None = None
+        self._ui_ready = False
         self._last_observations: Observations | None = None
         self._last_step: int | None = None
         self._supervised_lm_ids: list[str] = []
@@ -162,6 +172,7 @@ class WebPlotter:
             history_step = step
         self._history.accumulate(model.learning_modules, history_step)
         self._publish_frame()
+        self._wait_for_ui_ready()
         if not self.interactive:
             self._monitor_pause()
 
@@ -600,6 +611,7 @@ class WebPlotter:
             self._server.publish({"type": "session_closed"})
             self._server.stop()
             self._server = None
+        self._ui_ready = False
         self._active_request_id = None
         self._last_observations = None
         self.model = None
@@ -626,6 +638,27 @@ class WebPlotter:
             if kind in {"select_lm", "select_channel"}:
                 if self._apply_navigation(command):
                     self._publish_frame()
+
+    def _wait_for_ui_ready(self) -> None:
+        """Hold the first step until a browser has rendered the first frame.
+
+        Browsers can take several seconds to load the UI, by which time a
+        significant part of the experiment may already have run. The first
+        published frame therefore blocks (in monitor mode as well as
+        interactive mode) until some client confirms it drew a frame, or
+        until ``ready_timeout`` elapses so headless runs cannot hang.
+        """
+        if self._ui_ready:
+            return
+        server = self._server_or_raise()
+        if not server.wait_for_client_ready(timeout=self.ready_timeout):
+            logger.warning(
+                "No browser rendered the teleop UI within %.0f s; "
+                "continuing without it (URL: %s)",
+                self.ready_timeout,
+                server.url,
+            )
+        self._ui_ready = True
 
     def _monitor_pause(self) -> None:
         while True:

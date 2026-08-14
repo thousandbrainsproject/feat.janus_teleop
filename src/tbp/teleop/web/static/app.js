@@ -47,6 +47,7 @@ const state = {
   lastNonzeroSpeed: 1,
   role: "unknown",
   memoryMerge: null,
+  readySent: false,
 };
 
 const rendererRegistry = new Map();
@@ -93,6 +94,13 @@ function handleMessage(message) {
   if (message.type === "frame") {
     state.frame = message;
     renderFrame(message);
+    // Tell Monty the visualization is actually on screen so the experiment
+    // can stop holding the first step for the browser. Sent by observers as
+    // well as the controller, exactly once per page load.
+    if (!state.readySent && state.socket?.readyState === WebSocket.OPEN) {
+      state.readySent = true;
+      state.socket.send(JSON.stringify({ type: "client_ready" }));
+    }
     return;
   }
   if (message.type.startsWith("memory_merge_")) {
@@ -833,7 +841,7 @@ function drawJumpTarget(ctx, x, y, dpr) {
   ctx.fill();
   ctx.globalAlpha = 1;
   ctx.lineWidth = 1.5 * dpr;
-  ctx.strokeStyle = "rgba(9, 12, 16, .85)";
+  ctx.strokeStyle = "rgba(10, 9, 23, .85)";
   ctx.stroke();
   ctx.restore();
 }
@@ -877,7 +885,7 @@ function drawCube(ctx, center, half, project) {
   const edges = [
     [0,1],[0,2],[0,4],[1,3],[1,5],[2,3],[2,6],[3,7],[4,5],[4,6],[5,7],[6,7],
   ];
-  ctx.strokeStyle = "rgba(180, 199, 210, .13)";
+  ctx.strokeStyle = "rgba(199, 207, 232, .13)";
   ctx.lineWidth = 1;
   for (const [a, b] of edges) {
     const p = project(corners[a]);
@@ -907,7 +915,7 @@ function drawProjection(canvas, data, a, b) {
   const center = pad3(frame.center || [0,0,0]);
   const half = Math.max(Number(frame.half) || .025, 1e-9);
   const scale = Math.min(width, height) * .39 / half;
-  ctx.strokeStyle = "rgba(255,255,255,.08)";
+  ctx.strokeStyle = "rgba(223,230,245,.09)";
   ctx.strokeRect(width/2-half*scale, height/2-half*scale, half*2*scale, half*2*scale);
   (data.groups || []).forEach((group, groupIndex) => {
     (group.points || []).forEach((point, pointIndex) => {
@@ -953,7 +961,7 @@ function drawPlanar(canvas, data) {
     height / 2 - (point[1] - center[1]) * scale,
   ];
 
-  ctx.strokeStyle = "rgba(255,255,255,.08)";
+  ctx.strokeStyle = "rgba(223,230,245,.09)";
   ctx.lineWidth = 1;
   ctx.strokeRect(
     width / 2 - half * scale,
@@ -1109,7 +1117,7 @@ function surfaceFeatureSvg(feature) {
   ]));
   svg.append(svgNode("polygon", {
     points: corners.map((p) => p.join(",")).join(" "), fill: feature.color || css("--accent"),
-    "fill-opacity": .38, stroke: "rgba(255,255,255,.45)", "stroke-width": 1,
+    "fill-opacity": .38, stroke: "rgba(223,230,245,.5)", "stroke-width": 1,
   }));
   const start = project([0,0,0]);
   const end = project(normal.map((n) => n*.85));
@@ -1255,7 +1263,10 @@ function drawLineChart(host, steps, series, burstSteps) {
       d += `${inSegment ? "L" : "M"}${x(steps[i]).toFixed(2)},${y(value).toFixed(2)}`;
       inSegment = true;
     });
-    svg.append(svgNode("path", { d, fill:"none", stroke:seriesColor(index), "stroke-width":1.8, "vector-effect":"non-scaling-stroke" }));
+    const attrs = { d, fill:"none", stroke:seriesColor(index), "stroke-width":1.8, "vector-effect":"non-scaling-stroke" };
+    const dash = seriesDash(index);
+    if (dash) attrs["stroke-dasharray"] = dash;
+    svg.append(svgNode("path", attrs));
   });
   svg.append(svgNode("line", { x1:margin.left, y1:margin.top+height, x2:margin.left+width, y2:margin.top+height, class:"chart-axis" }));
   const first = svgNode("text", { x:margin.left, y:210, class:"chart-label" }); first.textContent = xMin;
@@ -1268,10 +1279,26 @@ function renderChartLegend(host, series) {
   host.replaceChildren(...Object.keys(series).map((name, index) => {
     const item = document.createElement("span");
     const line = document.createElement("i");
-    line.style.background = seriesColor(index);
+    line.style.background = legendSwatchBackground(index);
     item.append(line, document.createTextNode(name));
     return item;
   }));
+}
+
+// Mirrors a series' dash pattern in its legend swatch so dashed/dotted
+// lines can be told apart from solid ones sharing the same color.
+function legendSwatchBackground(index) {
+  const color = seriesColor(index);
+  const dash = seriesDash(index);
+  if (!dash) return color;
+  const lengths = dash.split(" ").map(Number);
+  const stops = [];
+  let offset = 0;
+  lengths.forEach((length, i) => {
+    stops.push(`${i % 2 === 0 ? color : "transparent"} ${offset}px ${offset + length}px`);
+    offset += length;
+  });
+  return `repeating-linear-gradient(90deg, ${stops.join(", ")})`;
 }
 
 function renderExtras(extras) {
@@ -2470,6 +2497,10 @@ function pad3(point) { return [Number(point?.[0] || 0), Number(point?.[1] || 0),
 function clamp(value, low, high) { return Math.max(low, Math.min(high, value)); }
 function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
 function seriesColor(index) { return css(`--series-${(Number(index)%6)+1}`) || css("--accent"); }
+// Once the six series colors are exhausted, reuse them with dashed, dotted,
+// and dash-dot strokes so up to 24 series stay visually distinct.
+const SERIES_DASHES = [null, "7 4", "2 4", "8 3 2 3"];
+function seriesDash(index) { return SERIES_DASHES[Math.floor(Number(index) / 6) % SERIES_DASHES.length]; }
 function drawCross(ctx, x, y, size, color, width) { ctx.save(); ctx.strokeStyle=color; ctx.lineWidth=width; ctx.beginPath(); ctx.moveTo(x-size,y-size); ctx.lineTo(x+size,y+size); ctx.moveTo(x+size,y-size); ctx.lineTo(x-size,y+size); ctx.stroke(); ctx.restore(); }
 function formatNumber(value) { return Math.abs(value) >= 1000 ? value.toExponential(1) : Number(value.toFixed(2)).toString(); }
 function titleForKind(kind) { return ({ point_cloud:"Spatial representation", planar_cloud:"Planar representation", placeholder:"Representation" })[kind] || "Representation"; }
