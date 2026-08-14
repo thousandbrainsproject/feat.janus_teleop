@@ -83,6 +83,7 @@ class WebPlotter:
         port: int = 0,
         open_browser: bool = True,
         ready_timeout: float = 60.0,
+        forked: bool = False,
     ) -> None:
         """Configure web presentation and control behavior.
 
@@ -109,6 +110,7 @@ class WebPlotter:
         self.port = port
         self.open_browser = open_browser
         self.ready_timeout = ready_timeout
+        self.forked = forked
 
         self.model: Monty | None = None
         self._channel_view: WebChannelView | None = None
@@ -997,6 +999,7 @@ class WebPlotter:
             self._last_step,
             building_graph=self._lm_building_graph(self._channel_view.lm),
             interactive=self.interactive,
+            forked=self.forked,
             speed=self._bridge.speed,
             step_scale=self._bridge.step_scale,
             url=self._server.url,

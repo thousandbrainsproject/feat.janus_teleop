@@ -1797,3 +1797,358 @@ kbd {
 .jump-note {
   font-size: 15px;
 }
+
+
+/* ============================================================
+ * FORKED DEMO LAYOUT
+ *
+ * forked=false:
+ *
+ *   Sensorium | Memory | MLH / Evidence
+ *
+ * forked=true:
+ *
+ *   Sensorium | MLH         | Evidence
+ *             | Memory ────────────────
+ *
+ * ============================================================ */
+
+
+@media (min-width: 1121px) {
+
+  /* ----------------------------------------------------------
+   * Main forked grid
+   * ---------------------------------------------------------- */
+
+  .demo-layout.forked-layout .workspace {
+    grid-template-rows:
+      minmax(0, 0.52fr)
+      minmax(0, 0.48fr);
+  }
+
+
+  /*
+   * Sensorium owns the entire left side.
+   */
+  .demo-layout.forked-layout
+  .sensorium {
+    grid-column: 1;
+    grid-row: 1 / 3;
+  }
+
+
+  /*
+   * MLH lives in the top-center.
+   */
+  .demo-layout.forked-layout
+  .cognition {
+    grid-column: 2;
+    grid-row: 1;
+
+    min-height: 0;
+  }
+
+
+  /*
+   * Evidence lives in the top-right.
+   */
+  .demo-layout.forked-layout
+  .diagnostics {
+    grid-column: 3;
+    grid-row: 1;
+
+    min-height: 0;
+  }
+
+
+  /*
+   * Memory spans bottom-center + bottom-right.
+   */
+  .demo-layout.forked-layout
+  .demo-memory-panel {
+    grid-column: 2 / 4;
+    grid-row: 2;
+
+    min-width: 0;
+    min-height: 0;
+
+    overflow: hidden;
+  }
+
+
+  /* ==========================================================
+   * FORKED MLH
+   * ========================================================== */
+
+  /*
+   * The normal .hero-panel rule was originally intended for
+   * the huge full-height MLH.
+   *
+   * In forked mode it fills only the top-center grid cell.
+   */
+  .demo-layout.forked-layout
+  .cognition
+  .hero-panel {
+    flex: 1;
+
+    width: 100%;
+    height: auto;
+
+    min-height: 0;
+    max-height: none;
+  }
+
+
+  .demo-layout.forked-layout
+  .cognition
+  .hero-viz {
+    flex: 1;
+
+    min-height: 0;
+  }
+
+
+  .demo-layout.forked-layout
+  .cognition
+  .hero-viz
+  .cloud-shell,
+
+  .demo-layout.forked-layout
+  .cognition
+  .hero-viz
+  .planar-shell {
+    min-height: 0;
+    height: 100%;
+  }
+
+
+  .demo-layout.forked-layout
+  .cognition
+  .hero-viz
+  .canvas-wrap {
+    min-height: 0;
+    height: 100%;
+  }
+
+
+  /* ==========================================================
+   * FORKED EVIDENCE
+   * ========================================================== */
+
+  /*
+   * Evidence gets the whole top-right panel.
+   */
+  .demo-layout.forked-layout
+  .diagnostics
+  .details-host {
+    flex: 1;
+
+    min-height: 0;
+
+    overflow: hidden;
+  }
+
+
+  .demo-layout.forked-layout
+  .diagnostics
+  .inference-panel,
+
+  .demo-layout.forked-layout
+  .diagnostics
+  .chart-block,
+
+  .demo-layout.forked-layout
+  .diagnostics
+  .chart-host {
+    min-height: 0;
+  }
+
+
+  /* ==========================================================
+   * FORKED MEMORY
+   * ========================================================== */
+
+  /*
+   * The Memory panel is no longer inside .cognition, so give
+   * its extras grid the same basic gallery behavior directly.
+   */
+  .demo-layout.forked-layout
+  .demo-memory-panel
+  .extras-grid {
+    flex: 1;
+
+    display: grid;
+
+    /*
+     * Top 8 naturally becomes 4 across × 2 rows.
+     */
+    grid-template-columns:
+      repeat(
+        4,
+        minmax(0, 1fr)
+      );
+
+    gap: 10px;
+
+    min-height: 0;
+
+    padding: 10px;
+
+    overflow-x: hidden;
+    overflow-y: auto;
+
+    align-content: start;
+
+    overscroll-behavior: contain;
+  }
+
+
+  .demo-layout.forked-layout
+  .demo-memory-panel
+  .channel-card {
+    min-width: 0;
+
+    padding: 8px;
+  }
+
+
+  /*
+   * Smaller Memory thumbnails because eight now share the
+   * bottom-center + bottom-right area.
+   */
+  .demo-layout.forked-layout
+  .demo-memory-panel
+  .channel-card
+  .mini-viz {
+    height: 145px;
+  }
+
+
+  .demo-layout.forked-layout
+  .demo-memory-panel
+  .mini-viz
+  .cloud-shell,
+
+  .demo-layout.forked-layout
+  .demo-memory-panel
+  .mini-viz
+  .planar-shell {
+    min-height: 125px;
+  }
+
+
+  .demo-layout.forked-layout
+  .demo-memory-panel
+  .mini-viz
+  .canvas-wrap {
+    min-height: 125px;
+  }
+} 
+
+
+/* ============================================================
+ * FORKED LAYOUT — 3 MODEL MEMORY ROW
+ *
+ * Keep this block LAST in the stylesheet.
+ * This overrides the earlier forked-layout rules.
+ * ============================================================ */
+
+@media (min-width: 1121px) {
+
+  /* Give more height to the top row (MLH + Evidence)
+   * and less to the bottom Memory row.
+   */
+  .demo-layout.forked-layout .workspace {
+    grid-template-rows:
+      minmax(0, 0.64fr)
+      minmax(0, 0.36fr);
+  }
+
+  /* Memory now only needs to show 3 cards in one row. */
+  .demo-layout.forked-layout
+  .demo-memory-panel
+  .extras-grid {
+    grid-template-columns:
+      repeat(3, minmax(0, 1fr));
+
+    gap: 10px;
+    overflow-y: hidden;
+  }
+
+  /* Make the Memory cards a bit shorter so the whole
+   * bottom band can be shallower.
+   */
+  .demo-layout.forked-layout
+  .demo-memory-panel
+  .channel-card
+  .mini-viz {
+    height: 115px;
+  }
+
+  .demo-layout.forked-layout
+  .demo-memory-panel
+  .mini-viz
+  .cloud-shell,
+
+  .demo-layout.forked-layout
+  .demo-memory-panel
+  .mini-viz
+  .planar-shell {
+    min-height: 100px;
+  }
+
+  .demo-layout.forked-layout
+  .demo-memory-panel
+  .mini-viz
+  .canvas-wrap {
+    min-height: 100px;
+  }
+}
+
+/* Forked mode: make the single Memory row fill its panel vertically */
+@media (min-width: 1121px) {
+
+  .demo-layout.forked-layout
+  .demo-memory-panel
+  .extras-grid {
+    grid-template-rows: minmax(0, 1fr);
+    align-content: stretch;
+  }
+
+  .demo-layout.forked-layout
+  .demo-memory-panel
+  .channel-card {
+    height: 100%;
+
+    display: flex;
+    flex-direction: column;
+  }
+
+  .demo-layout.forked-layout
+  .demo-memory-panel
+  .channel-card
+  .mini-viz {
+    flex: 1;
+
+    height: auto;
+    min-height: 0;
+  }
+
+  .demo-layout.forked-layout
+  .demo-memory-panel
+  .mini-viz
+  .cloud-shell,
+
+  .demo-layout.forked-layout
+  .demo-memory-panel
+  .mini-viz
+  .planar-shell,
+
+  .demo-layout.forked-layout
+  .demo-memory-panel
+  .mini-viz
+  .canvas-wrap {
+    height: 100%;
+    min-height: 0;
+  }
+}

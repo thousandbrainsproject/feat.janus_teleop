@@ -9,3 +9,6 @@ plotter:
   host: 127.0.0.1
   port: 0
   open_browser: true
+  # `oc.select` reads the root-level `forked` key when the CLI supplies one,
+  # and falls back to false otherwise.
+  forked: ${oc.select:forked,false}

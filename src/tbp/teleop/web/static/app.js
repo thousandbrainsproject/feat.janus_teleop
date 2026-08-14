@@ -139,7 +139,8 @@ function send(message) {
   }
 }
 
-function applyDemoLayout() {
+function applyDemoLayout(forked = false) {
+  const workspace = $(".workspace");
   const cognition = $(".cognition");
   const diagnostics = $(".diagnostics");
 
@@ -150,7 +151,8 @@ function applyDemoLayout() {
     el.detailsViz;
 
   if (
-    !cognition
+    !workspace
+    || !cognition
     || !diagnostics
     || !heroPanel
     || !detailsHost
@@ -159,15 +161,28 @@ function applyDemoLayout() {
     return;
   }
 
-  document.body.classList.add("demo-layout");
+  document.body.classList.add(
+    "demo-layout",
+  );
+
+  document.body.classList.toggle(
+    "forked-layout",
+    forked,
+  );
+
 
   /*
-   * CENTER
-   * ------
-   * Memory takes over the spot previously occupied by MLH.
+   * ----------------------------------------------------------
+   * MEMORY PANEL
+   * ----------------------------------------------------------
+   *
+   * Reuse the exact same Memory DOM node in both layouts.
+   * This preserves canvases, renderer state, camera state,
+   * merge animations, etc.
    */
+
   let memoryPanel =
-    cognition.querySelector(".demo-memory-panel");
+    $(".demo-memory-panel");
 
   if (!memoryPanel) {
     memoryPanel =
@@ -183,57 +198,149 @@ function applyDemoLayout() {
       "demo-memory-heading";
 
     heading.textContent =
-      "Top 8 models with highest evidence";
+      "Top 8 most models with highest evidence";
 
     memoryPanel.append(
       heading,
       el.extras,
     );
-
-    cognition.append(memoryPanel);
-  } else if (
-    el.extras.parentElement !== memoryPanel
-  ) {
-    memoryPanel.append(el.extras);
   }
 
-  /*
-   * RIGHT
-   * -----
-   * Compact MLH at the top.
-   * Details / Highest Evidence directly underneath.
-   */
-  if (
-    heroPanel.parentElement !== diagnostics
-    || heroPanel.nextElementSibling !== detailsHost
-  ) {
-    diagnostics.insertBefore(
-      heroPanel,
-      detailsHost,
-    );
-  }
 
-  /*
-   * Update the column labels so they match their new contents.
-   */
-  const cognitionTitle =
-    cognition.querySelector(
-      ".section-kicker h1",
-    );
+  if (forked) {
+    /*
+     * ========================================================
+     * FORKED LAYOUT
+     *
+     * LEFT             CENTER             RIGHT
+     * Sensorium        MLH                Evidence
+     *                  Memory ──────────────────────
+     * ========================================================
+     */
 
-  if (cognitionTitle) {
-    cognitionTitle.textContent =
-      "Memory";
-  }
 
-  const diagnosticsTitle =
-    diagnostics.querySelector(
-      ".section-kicker h1",
-    );
+    /*
+     * MLH -> center column.
+     */
+    if (
+      heroPanel.parentElement
+      !== cognition
+    ) {
+      cognition.append(
+        heroPanel,
+      );
+    }
 
-  if (diagnosticsTitle) {
-    diagnosticsTitle.textContent =
-      "Monty";
+
+    /*
+     * Evidence -> right column.
+     */
+    if (
+      detailsHost.parentElement
+      !== diagnostics
+    ) {
+      diagnostics.append(
+        detailsHost,
+      );
+    }
+
+
+    /*
+     * Memory becomes a direct workspace child so CSS can make
+     * it span both the center and right columns.
+     */
+    if (
+      memoryPanel.parentElement
+      !== workspace
+    ) {
+      workspace.append(
+        memoryPanel,
+      );
+    }
+
+
+    const cognitionTitle =
+      cognition.querySelector(
+        ".section-kicker h1",
+      );
+
+    if (cognitionTitle) {
+      cognitionTitle.textContent =
+        "Monty";
+    }
+
+
+    const diagnosticsTitle =
+      diagnostics.querySelector(
+        ".section-kicker h1",
+      );
+
+    if (diagnosticsTitle) {
+      diagnosticsTitle.textContent =
+        "Evidence";
+    }
+
+  } else {
+    /*
+     * ========================================================
+     * NORMAL DEMO LAYOUT
+     *
+     * LEFT             CENTER             RIGHT
+     * Sensorium        Memory             MLH
+     *                                     Evidence
+     * ========================================================
+     */
+
+
+    /*
+     * Memory -> center.
+     */
+    if (
+      memoryPanel.parentElement
+      !== cognition
+    ) {
+      cognition.append(
+        memoryPanel,
+      );
+    }
+
+
+    /*
+     * MLH -> top-right, immediately before Details.
+     */
+    if (
+      heroPanel.parentElement
+        !== diagnostics
+      || heroPanel.nextElementSibling
+        !== detailsHost
+    ) {
+      diagnostics.insertBefore(
+        heroPanel,
+        detailsHost,
+      );
+    }
+
+
+    const cognitionTitle =
+      cognition.querySelector(
+        ".section-kicker h1",
+      );
+
+    if (cognitionTitle) {
+      cognitionTitle.textContent =
+        "Memory";
+    }
+
+
+    const diagnosticsTitle =
+      diagnostics.querySelector(
+        ".section-kicker h1",
+      );
+
+    if (diagnosticsTitle) {
+      diagnosticsTitle.textContent =
+        "Monty";
+    }
   }
 }
 
@@ -246,6 +353,10 @@ function renderFrame(frame) {
     details,
     controls,
   } = frame;
+
+  applyDemoLayout(
+    Boolean(session.forked),
+  );
 
   el.stepValue.textContent =
     session.step;
