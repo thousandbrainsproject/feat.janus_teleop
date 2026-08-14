@@ -30,6 +30,22 @@ def test_command_bridge_keeps_continuous_controls_out_of_command_queue() -> None
     assert bridge.get(timeout=0.0) is None
 
 
+def test_command_bridge_seeds_and_restores_initial_speed() -> None:
+    bridge = CommandBridge(initial_speed=0.3)
+    assert bridge.speed == 0.3
+
+    bridge.put({"type": "set_speed", "value": 0.9})
+    assert bridge.speed == 0.9
+
+    bridge.reset()
+    assert bridge.speed == 0.3
+
+
+def test_command_bridge_clamps_initial_speed() -> None:
+    assert CommandBridge(initial_speed=5.0).speed == 1.0
+    assert CommandBridge(initial_speed=-1.0).speed == 0.0
+
+
 def test_shared_location_buffer_uses_channel_validity_mask() -> None:
     buffer = SimpleNamespace(
         locations=np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]]),

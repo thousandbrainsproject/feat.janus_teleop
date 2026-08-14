@@ -5,3 +5,5 @@ plotter:
   _target_: tbp.teleop.live_plotter.LivePlotter
   interactive: false
   max_delay: 2.0
+  # Starting position of the speed slider, in [0, 1] (1 = full speed, 0 = halted).
+  initial_speed: 1.0

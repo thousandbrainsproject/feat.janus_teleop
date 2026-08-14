@@ -68,6 +68,7 @@ class WebPlotter:
         interactive: bool = False,
         min_delay: float = 0.001,
         max_delay: float = 2.0,
+        initial_speed: float = 1.0,
         host: str = "127.0.0.1",
         port: int = 0,
         open_browser: bool = True,
@@ -79,6 +80,9 @@ class WebPlotter:
             interactive: Whether choice points should wait for browser input.
             min_delay: Monitor delay at maximum speed.
             max_delay: Monitor delay at the slow end of the speed control.
+            initial_speed: Starting value of the monitor speed control, in
+                ``[0, 1]``. Defines the browser speed slider's initial position
+                (1 = full speed, 0 = start paused).
             host: Interface on which the local web server listens.
             port: TCP port, or ``0`` to reserve an ephemeral port.
             open_browser: Whether initialization opens the UI in a browser tab.
@@ -90,6 +94,7 @@ class WebPlotter:
         self.interactive = interactive
         self.min_delay = min_delay
         self.max_delay = max_delay
+        self.initial_speed = initial_speed
         self.host = host
         self.port = port
         self.open_browser = open_browser
@@ -100,7 +105,7 @@ class WebPlotter:
         self._history = SnapshotHistory()
         self._builder: SnapshotBuilder | None = None
         self._policy: InteractivePolicy | None = None
-        self._bridge = CommandBridge()
+        self._bridge = CommandBridge(initial_speed=initial_speed)
         self._server: WebServer | None = None
         self._ui_ready = False
         self._last_observations: Observations | None = None

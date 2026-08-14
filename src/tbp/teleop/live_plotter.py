@@ -113,6 +113,7 @@ class LivePlotter(Plotter):
         interactive: bool = False,
         min_delay: float = 0.001,
         max_delay: float = 2.0,
+        initial_speed: float = 1.0,
         figsize: tuple[float, float] = (16, 8),
     ) -> None:
         """Initialize the plotter.
@@ -122,6 +123,8 @@ class LivePlotter(Plotter):
                 action with the user's choice (otherwise render a speed slider).
             min_delay: Non-interactive pause in seconds at full speed.
             max_delay: Maximum non-interactive pause in seconds at the slowest speed.
+            initial_speed: Starting value of the speed slider, in `[0, 1]`
+                (1 = full speed, 0 = start halted).
             figsize: Figure size in inches.
         """
         # Turn interactive plotting off so the plotter controls when figures are
@@ -131,6 +134,7 @@ class LivePlotter(Plotter):
         self.interactive = interactive
         self.min_delay = min_delay
         self.max_delay = max_delay
+        self.initial_speed = initial_speed
         self.figsize = figsize
 
         self.fig = None
@@ -202,7 +206,7 @@ class LivePlotter(Plotter):
         self._controls = (
             ActionButtons(model)
             if self.interactive
-            else SpeedSlider(self.min_delay, self.max_delay)
+            else SpeedSlider(self.min_delay, self.max_delay, self.initial_speed)
         )
         self._history = EvidenceHistory()
         self._jump_feedback = None

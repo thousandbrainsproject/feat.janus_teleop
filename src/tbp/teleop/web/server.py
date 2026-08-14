@@ -34,12 +34,19 @@ STATIC_DIR = Path(__file__).with_name("static")
 class CommandBridge:
     """Thread-safe mailbox between aiohttp's event loop and the Monty thread."""
 
-    def __init__(self) -> None:
-        """Initialize an empty command mailbox and default control values."""
+    def __init__(self, initial_speed: float = 1.0) -> None:
+        """Initialize an empty command mailbox and default control values.
+
+        Args:
+            initial_speed: Starting monitor speed in ``[0, 1]``. Used as the
+                speed value until the browser changes it, and restored on each
+                per-episode ``reset``.
+        """
         self._commands: queue.Queue[dict[str, Any]] = queue.Queue()
         self._state_lock = threading.Lock()
         self._wakeup = threading.Event()
-        self._speed = 1.0
+        self._initial_speed = _clamp_float(initial_speed, 0.0, 1.0, 1.0)
+        self._speed = self._initial_speed
         self._step_scale = 1.0
 
     @property
@@ -57,7 +64,7 @@ class CommandBridge:
     def reset(self) -> None:
         """Reset per-episode controls and discard commands from an older episode."""
         with self._state_lock:
-            self._speed = 1.0
+            self._speed = self._initial_speed
             self._step_scale = 1.0
         while True:
             try:

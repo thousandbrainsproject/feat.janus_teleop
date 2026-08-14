@@ -360,16 +360,21 @@ class SpeedSlider:
     `max_delay`, and zero halts until the slider is moved.
     """
 
-    def __init__(self, min_delay: float, max_delay: float) -> None:
+    def __init__(
+        self, min_delay: float, max_delay: float, initial_speed: float = 1.0
+    ) -> None:
         """Initialize the slider control.
 
         Args:
             min_delay: Pause in seconds at full speed. Positive so the event loop still
                 runs each step.
             max_delay: Maximum pause in seconds at the slowest non-halting speed.
+            initial_speed: Starting slider value in `[0, 1]` (1 = full speed,
+                0 = start halted).
         """
         self.min_delay = min_delay
         self.max_delay = max_delay
+        self.initial_speed = max(0.0, min(1.0, initial_speed))
         self.fig: Figure | None = None
         self._slider: Slider | None = None
 
@@ -381,7 +386,7 @@ class SpeedSlider:
         """
         self.fig = fig
         ax_slider = fig.add_axes([0.07, 0.05, 0.86, 0.03])
-        self._slider = Slider(ax_slider, "Speed", 0.0, 1.0, valinit=1.0)
+        self._slider = Slider(ax_slider, "Speed", 0.0, 1.0, valinit=self.initial_speed)
 
     def pause(self) -> None:
         """Pause (or halt) between steps according to the speed slider."""
