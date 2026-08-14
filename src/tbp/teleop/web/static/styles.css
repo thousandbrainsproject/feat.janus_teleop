@@ -300,3 +300,1500 @@ kbd { margin-left: 5px; color: var(--muted); font: 9px ui-monospace, SFMono-Regu
   transform-origin: top left;
   will-change: transform, opacity;
 }
+
+
+/* ============================================================
+ * DEMO UI
+ *
+ * Left:   View Finder top 1/3 + Patch bottom 2/3
+ * Center: Memory gallery
+ * Right:  compact MLH + Highest Evidence
+ * ============================================================ */
+
+
+/* ------------------------------------------------------------
+ * Main three-column layout
+ * ------------------------------------------------------------ */
+
+.demo-layout .workspace {
+  grid-template-columns:
+    minmax(250px, 0.82fr)
+    minmax(480px, 1.65fr)
+    minmax(300px, 0.9fr);
+
+  align-items: stretch;
+}
+
+
+/* ============================================================
+ * LEFT COLUMN — SENSORIUM
+ * ============================================================ */
+
+/*
+ * View Finder is deliberately the smaller area:
+ *
+ *   View Finder = top 1/3
+ *   Patch       = bottom 2/3
+ *
+ * Existing CSS uses approximately 1.25 : .75, so this flips
+ * that relationship substantially.
+ */
+
+.demo-layout .sensorium .image-panel {
+  flex: 1 1 0;
+  min-height: 210px;
+}
+
+.demo-layout .sensorium .patch-panel {
+  flex: 2 1 0;
+  min-height: 390px;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+
+/* Let the View Finder contract instead of enforcing
+ * the existing 220px stage minimum.
+ */
+.demo-layout .sensorium .image-stage.wide {
+  min-height: 150px;
+}
+
+
+/* Make the patch itself noticeably larger now that its
+ * section owns most of the left column.
+ */
+.demo-layout .sensorium .image-stage.patch {
+  width: min(100%, 280px);
+}
+
+
+/* Expand the navigation frame around the larger patch. */
+.demo-layout .sensorium .patch-control-grid {
+  grid-template-columns:
+    34px
+    minmax(180px, 280px)
+    34px;
+
+  grid-template-rows:
+    30px
+    auto
+    30px;
+
+  gap: 5px;
+
+  padding:
+    6px
+    10px
+    10px;
+}
+
+
+/* ============================================================
+ * CENTER COLUMN — MEMORY
+ * ============================================================ */
+
+/*
+ * Memory now owns the full central column that previously
+ * contained the large hero / MLH panel.
+ */
+
+.demo-layout .cognition {
+  min-width: 0;
+}
+
+
+/*
+ * The original section kicker remains useful as the
+ * column heading. This is the large content area beneath it.
+ */
+.demo-layout .demo-memory-panel {
+  flex: 1;
+
+  min-height: 630px;
+
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+
+  background:
+    linear-gradient(
+      180deg,
+      rgba(27, 24, 56, .92),
+      rgba(17, 15, 36, .92)
+    );
+
+  overflow: hidden;
+
+  box-shadow: var(--shadow);
+
+  display: flex;
+  flex-direction: column;
+}
+
+
+/*
+ * Small internal label; the main column kicker also says Memory,
+ * so this can be subtle.
+ */
+.demo-layout .demo-memory-heading {
+  padding:
+    14px
+    15px
+    10px;
+
+  border-bottom:
+    1px solid var(--line);
+
+  color: var(--muted);
+
+  font-size: 10px;
+  font-weight: 650;
+
+  text-transform: uppercase;
+  letter-spacing: .1em;
+}
+
+
+/*
+ * Instead of the old two-column extras area squeezed into
+ * diagnostics, Memory is now a proper gallery.
+ */
+.demo-layout .cognition .extras-grid {
+  flex: 1;
+
+  display: grid;
+
+  grid-template-columns:
+    repeat(
+      2,
+      minmax(0, 1fr)
+    );
+
+  align-content: start;
+
+  gap: 12px;
+
+  padding: 14px;
+}
+
+
+/* Preserve the existing no-content behavior. */
+.demo-layout .cognition .extras-grid:empty {
+  display: none;
+}
+
+
+/*
+ * Memory cards are larger because this is now the primary
+ * center visualization.
+ */
+.demo-layout .cognition .channel-card {
+  min-width: 0;
+  padding: 10px;
+}
+
+
+/*
+ * Give each Memory model a useful amount of drawing room.
+ */
+.demo-layout
+.cognition
+.channel-card
+.mini-viz {
+  height: 210px;
+}
+
+
+/*
+ * Existing .mini-viz rules have smaller minimums designed
+ * for sidebar cards. Override them for the center gallery.
+ */
+.demo-layout
+.cognition
+.mini-viz
+.cloud-shell,
+
+.demo-layout
+.cognition
+.mini-viz
+.planar-shell {
+  min-height: 190px;
+}
+
+
+.demo-layout
+.cognition
+.mini-viz
+.canvas-wrap {
+  min-height: 190px;
+}
+
+
+/* ============================================================
+ * RIGHT COLUMN — MLH
+ * ============================================================ */
+
+/*
+ * MLH used to be the large 630px central hero.
+ * It is now a compact card at the top-right.
+ */
+.demo-layout .diagnostics .hero-panel {
+  flex: 0 0 auto;
+
+  min-height: 290px;
+  height: 310px;
+}
+
+
+/*
+ * Reduce the header slightly as well.
+ */
+.demo-layout .diagnostics .hero-panel .panel-head {
+  min-height: 50px;
+
+  padding:
+    11px
+    13px
+    8px;
+}
+
+
+/*
+ * Main MLH drawing region.
+ */
+.demo-layout .diagnostics .hero-viz {
+  flex: 1;
+
+  min-height: 0;
+
+  padding: 8px;
+}
+
+
+/*
+ * Override the original 440px / 330px minimums.
+ */
+.demo-layout
+.diagnostics
+.hero-viz
+.cloud-shell,
+
+.demo-layout
+.diagnostics
+.hero-viz
+.planar-shell {
+  min-height: 215px;
+}
+
+
+.demo-layout
+.diagnostics
+.hero-viz
+.canvas-wrap {
+  min-height: 205px;
+}
+
+
+/* ============================================================
+ * INPUT FEATURE — REMOVE FOR DEMO
+ * ============================================================ */
+
+/*
+ * Hide the floating "Input Feature" card entirely.
+ */
+.demo-layout .feature-float {
+  display: none !important;
+}
+
+
+/* ============================================================
+ * XY / XZ / YZ — REMOVE
+ * ============================================================ */
+
+/*
+ * The renderer can continue creating these internally, but they
+ * occupy zero UI space.
+ *
+ * This removes XY / XZ / YZ everywhere in the demo.
+ */
+.demo-layout .projection-row {
+  display: none !important;
+}
+
+
+/*
+ * Without the projection row there is no need for the extra
+ * shell spacing underneath the 3D canvas.
+ */
+.demo-layout .cloud-shell {
+  gap: 0;
+}
+
+
+/* ============================================================
+ * RIGHT COLUMN — HIGHEST EVIDENCE
+ * ============================================================ */
+
+/*
+ * Details now sits directly underneath the compact MLH.
+ */
+.demo-layout .diagnostics .details-host {
+  flex: 1;
+
+  min-height: 300px;
+
+  display: flex;
+  flex-direction: column;
+}
+
+
+/*
+ * Only one inference card remains, so don't reserve the old
+ * two-chart layout.
+ */
+.demo-layout
+.diagnostics
+.inference-panel {
+  flex: 1;
+
+  min-height: 0;
+
+  padding: 12px;
+
+  display: flex;
+  flex-direction: column;
+}
+
+
+/*
+ * One chart fills the available space beneath MLH.
+ */
+.demo-layout
+.diagnostics
+.chart-block {
+  flex: 1;
+
+  min-height: 250px;
+}
+
+
+/*
+ * Give the evidence chart the remaining right-column height.
+ */
+.demo-layout
+.diagnostics
+.chart-host {
+  flex: 1;
+
+  min-height: 210px;
+}
+
+
+/* ============================================================
+ * MOBILE / NARROW WINDOWS
+ * ============================================================ */
+
+@media (max-width: 1120px) {
+  .demo-layout .workspace {
+    grid-template-columns:
+      minmax(230px, .8fr)
+      minmax(420px, 1.4fr);
+  }
+
+  /*
+   * On medium screens, put the right-side MLH/evidence
+   * underneath the two primary columns.
+   */
+  .demo-layout .diagnostics {
+    grid-column: 1 / -1;
+
+    display: grid;
+
+    grid-template-columns:
+      minmax(280px, .8fr)
+      minmax(400px, 1.2fr);
+
+    align-items: stretch;
+  }
+
+  .demo-layout
+  .diagnostics
+  .section-kicker {
+    grid-column: 1 / -1;
+  }
+
+  .demo-layout
+  .diagnostics
+  .hero-panel {
+    height: auto;
+    min-height: 300px;
+  }
+
+  .demo-layout
+  .diagnostics
+  .details-host {
+    min-height: 300px;
+  }
+}
+
+
+@media (max-width: 760px) {
+  .demo-layout .workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .demo-layout .sensorium,
+  .demo-layout .cognition,
+  .demo-layout .diagnostics {
+    grid-column: 1;
+  }
+
+  .demo-layout .diagnostics {
+    display: flex;
+  }
+
+  .demo-layout
+  .cognition
+  .extras-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .demo-layout
+  .demo-memory-panel {
+    min-height: 520px;
+  }
+
+  .demo-layout
+  .sensorium
+  .image-panel {
+    min-height: 180px;
+  }
+
+  .demo-layout
+  .sensorium
+  .patch-panel {
+    min-height: 340px;
+  }
+}
+
+/* ============================================================
+ * DEMO LAYOUT — VIEWPORT FIT + SENSORIUM REBALANCE
+ *
+ * Keep this block LAST in the stylesheet so it overrides
+ * the earlier demo-layout rules.
+ * ============================================================ */
+
+@media (min-width: 1121px) {
+
+  /* ----------------------------------------------------------
+   * 1. Keep the entire desktop app inside the viewport.
+   *
+   * Previously:
+   *   .app-shell used min-height: 100vh
+   *   the middle grid row used plain 1fr
+   *
+   * Child min-heights were therefore allowed to make the whole
+   * page taller than the screen.
+   * ---------------------------------------------------------- */
+
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .app-shell {
+    height: 100dvh;
+    min-height: 0;
+
+    grid-template-rows:
+      auto
+      minmax(0, 1fr)
+      auto;
+
+    overflow: hidden;
+  }
+
+
+  /* The workspace must be allowed to shrink into the space
+   * remaining between the top bar and control dock.
+   */
+  .demo-layout .workspace {
+    height: 100%;
+    min-height: 0;
+
+    overflow: hidden;
+
+    /*
+     * Slightly less vertical padding gives the visualizations
+     * a little more usable room.
+     */
+    padding:
+      14px
+      18px;
+  }
+
+
+  /* CSS grid/flex children default to min-height:auto,
+   * which can prevent them from shrinking.
+   */
+  .demo-layout .column,
+  .demo-layout .sensorium,
+  .demo-layout .cognition,
+  .demo-layout .diagnostics {
+    min-height: 0;
+  }
+
+
+  /* ==========================================================
+   * 2. LEFT — MAKE VIEW FINDER BIGGER
+   * ========================================================== */
+
+  /*
+   * Old demo override:
+   *
+   *   image-panel: flex 1
+   *   patch-panel: flex 2
+   *
+   * That is why the RGB Patch currently gets the majority
+   * of the left-column height.
+   *
+   * New balance:
+   *
+   *   View Finder ≈ 60%
+   *   RGB Patch   ≈ 40%
+   */
+  .demo-layout .sensorium .image-panel {
+    flex:
+      1.45
+      1
+      0;
+
+    min-height: 0;
+  }
+
+
+  /*
+   * Let the View Finder canvas consume all remaining room in
+   * its card instead of enforcing an arbitrary minimum.
+   */
+  .demo-layout
+  .sensorium
+  .image-stage.wide {
+    min-height: 0;
+  }
+
+
+  /* ==========================================================
+   * 3. LEFT — MAKE RGB PATCH SMALLER
+   * ========================================================== */
+
+  .demo-layout .sensorium .patch-panel {
+    flex:
+      0.95
+      1
+      0;
+
+    min-height: 0;
+
+    display: flex;
+    flex-direction: column;
+
+    /*
+     * IMPORTANT:
+     *
+     * The previous demo CSS used:
+     *
+     *   justify-content: center;
+     *
+     * That vertically centered all of the patch contents inside
+     * a very tall card and is responsible for much of the empty
+     * space visible above "RGB patch" in your screenshot.
+     */
+    justify-content: flex-start;
+  }
+
+
+  /* Compact the RGB Patch card header. */
+  .demo-layout
+  .sensorium
+  .patch-panel
+  .panel-head {
+    min-height: 44px;
+
+    padding:
+      10px
+      14px
+      5px;
+  }
+
+
+  /*
+   * Old demo size was 280px.
+   *
+   * 150px is much closer to what is useful for this control
+   * and leaves significantly more room for the View Finder.
+   */
+  .demo-layout
+  .sensorium
+  .image-stage.patch {
+    width:
+      min(
+        100%,
+        150px
+      );
+  }
+
+
+  /*
+   * Shrink the navigation frame to match the smaller image.
+   */
+  .demo-layout
+  .sensorium
+  .patch-control-grid {
+    grid-template-columns:
+      28px
+      minmax(120px, 150px)
+      28px;
+
+    grid-template-rows:
+      26px
+      auto
+      26px;
+
+    gap: 4px;
+
+    padding:
+      2px
+      10px
+      4px;
+  }
+
+
+  .demo-layout
+  .sensorium
+  .direction {
+    min-width: 26px;
+    height: 26px;
+  }
+
+
+  .demo-layout
+  .sensorium
+  .choice-note {
+    padding:
+      0
+      14px
+      7px;
+  }
+
+
+  /* ==========================================================
+   * 4. CENTER — FIT MEMORY INSIDE THE VIEWPORT
+   * ========================================================== */
+
+  /*
+   * Earlier demo CSS forces Memory to be at least 630px tall.
+   * That minimum is one of the things pushing the page beyond
+   * the viewport.
+   */
+  .demo-layout
+  .demo-memory-panel {
+    flex: 1;
+
+    min-height: 0;
+    height: auto;
+
+    overflow: hidden;
+  }
+
+
+  /*
+   * There may be more Memory models than can physically fit
+   * on one screen.
+   *
+   * Scroll ONLY the gallery rather than the entire webpage.
+   */
+  .demo-layout
+  .cognition
+  .extras-grid {
+    min-height: 0;
+
+    overflow-x: hidden;
+    overflow-y: auto;
+
+    overscroll-behavior: contain;
+  }
+
+
+  /* ==========================================================
+   * 5. RIGHT — LET MLH + EVIDENCE FIT THE SAME AVAILABLE HEIGHT
+   * ========================================================== */
+
+  .demo-layout .diagnostics {
+    overflow: hidden;
+  }
+
+
+  /*
+   * Keep MLH compact, but allow it to give up a little height
+   * if the browser window is shorter than expected.
+   */
+  .demo-layout
+  .diagnostics
+  .hero-panel {
+    flex:
+      0
+      1
+      310px;
+
+    height: auto;
+
+    min-height: 250px;
+    max-height: 310px;
+  }
+
+
+  .demo-layout
+  .diagnostics
+  .details-host {
+    flex:
+      1
+      1
+      0;
+
+    min-height: 0;
+
+    overflow: hidden;
+  }
+
+
+  .demo-layout
+  .diagnostics
+  .inference-panel {
+    min-height: 0;
+  }
+
+
+  .demo-layout
+  .diagnostics
+  .chart-block {
+    min-height: 0;
+  }
+
+
+  .demo-layout
+  .diagnostics
+  .chart-host {
+    min-height: 0;
+  }
+}
+
+/* ============================================================
+ * DEMO READABILITY + RIGHT COLUMN REBALANCE
+ *
+ * Keep this LAST in styles.css.
+ * ============================================================ */
+
+
+/* ============================================================
+ * 1. RIGHT COLUMN
+ *
+ * Make MLH slightly taller and Highest Evidence shorter.
+ * ============================================================ */
+
+@media (min-width: 1121px) {
+
+  /*
+   * Previous desktop override:
+   *
+   *   basis/max-height: 310px
+   *
+   * Give MLH roughly another 50px.
+   */
+  .demo-layout
+  .diagnostics
+  .hero-panel {
+    flex:
+      0
+      0
+      360px;
+
+    height: 360px;
+
+    min-height: 330px;
+    max-height: 360px;
+  }
+
+
+  /*
+   * Let Highest Evidence simply consume whatever remains
+   * underneath MLH.
+   */
+  .demo-layout
+  .diagnostics
+  .details-host {
+    flex:
+      1
+      1
+      0;
+
+    min-height: 0;
+  }
+
+
+  /*
+   * Keep the evidence card compact.
+   */
+  .demo-layout
+  .diagnostics
+  .inference-panel {
+    min-height: 0;
+
+    padding:
+      10px
+      12px;
+  }
+
+
+  .demo-layout
+  .diagnostics
+  .chart-block {
+    min-height: 0;
+  }
+
+
+  .demo-layout
+  .diagnostics
+  .chart-host {
+    min-height: 0;
+
+    /*
+     * Prevent the graph itself from forcing additional height.
+     */
+    overflow: hidden;
+  }
+
+
+  /*
+   * Now that app.js preserves the 420×220 SVG aspect ratio,
+   * center it within the available evidence card.
+   */
+  .demo-layout
+  .diagnostics
+  .chart-host svg {
+    width: 100%;
+    height: 100%;
+
+    max-height: 100%;
+
+    display: block;
+  }
+}
+
+
+/* ============================================================
+ * 2. GENERAL READABILITY
+ *
+ * Most of the original UI uses 9–12px text.
+ * Increase those sizes without scaling the entire application.
+ * ============================================================ */
+
+body {
+  line-height: 1.35;
+}
+
+
+/* ------------------------------------------------------------
+ * Top-left branding
+ * ------------------------------------------------------------ */
+
+.brand-title {
+  font-size: 17px;
+}
+
+.brand-subtitle {
+  font-size: 13px;
+}
+
+
+/* ------------------------------------------------------------
+ * Learning Module / Input Channel
+ * ------------------------------------------------------------ */
+
+.select-field span {
+  font-size: 12px;
+}
+
+.select-field select {
+  font-size: 14px;
+
+  padding:
+    9px
+    34px
+    9px
+    11px;
+}
+
+
+/* ------------------------------------------------------------
+ * Status / matching / live / step
+ * ------------------------------------------------------------ */
+
+.status-pill,
+.connection {
+  font-size: 13px;
+}
+
+.step-readout span {
+  font-size: 11px;
+}
+
+.step-readout strong {
+  font-size: 18px;
+}
+
+
+/* ------------------------------------------------------------
+ * Major column headings:
+ *
+ * SENSORIUM
+ * MEMORY
+ * MONTY
+ * ------------------------------------------------------------ */
+
+.section-kicker span {
+  font-size: 11px;
+}
+
+.section-kicker h1 {
+  font-size: 14px;
+}
+
+
+/* ------------------------------------------------------------
+ * Panel titles and descriptions
+ * ------------------------------------------------------------ */
+
+.panel-head h2 {
+  font-size: 15px;
+}
+
+.panel-head p {
+  font-size: 13px;
+}
+
+
+/* ------------------------------------------------------------
+ * Tiny badges:
+ *
+ * FALLBACK
+ * WASD
+ * etc.
+ * ------------------------------------------------------------ */
+
+.tiny-badge,
+.key-hint {
+  font-size: 11px;
+
+  padding:
+    4px
+    8px;
+}
+
+
+/* ------------------------------------------------------------
+ * Sensorium
+ * ------------------------------------------------------------ */
+
+.choice-note {
+  font-size: 13px;
+}
+
+.empty-state {
+  font-size: 13px;
+}
+
+
+/* ------------------------------------------------------------
+ * MLH
+ * ------------------------------------------------------------ */
+
+.demo-layout
+.diagnostics
+.hero-panel
+.panel-head h2 {
+  font-size: 16px;
+}
+
+.demo-layout
+.diagnostics
+.hero-panel
+.panel-head p {
+  font-size: 13px;
+}
+
+.ghost-button {
+  font-size: 12px;
+
+  padding:
+    7px
+    10px;
+}
+
+
+/* ------------------------------------------------------------
+ * Memory
+ * ------------------------------------------------------------ */
+
+.demo-memory-heading {
+  font-size: 12px;
+}
+
+.channel-card-head strong {
+  font-size: 13px;
+}
+
+
+/*
+ * Memory visualization legend pills.
+ */
+.legend-item {
+  font-size: 11px;
+
+  padding:
+    5px
+    8px;
+}
+
+
+/* ------------------------------------------------------------
+ * Highest Evidence chart
+ * ------------------------------------------------------------ */
+
+.chart-title {
+  font-size: 14px;
+
+  margin-bottom: 8px;
+}
+
+
+/*
+ * These labels are SVG text, but the class is still styled
+ * through CSS.
+ */
+.chart-label {
+  font-size: 11px;
+}
+
+
+/*
+ * Object names underneath the chart.
+ */
+.chart-legend span {
+  font-size: 11px;
+}
+
+.chart-legend i {
+  width: 16px;
+  height: 3px;
+}
+
+
+/* ------------------------------------------------------------
+ * Bottom control dock
+ * ------------------------------------------------------------ */
+
+.eyebrow,
+.slider-field span,
+.latency-cell span {
+  font-size: 11px;
+}
+
+.dock-status strong {
+  font-size: 14px;
+}
+
+.dock-status > span:last-child {
+  font-size: 12px;
+}
+
+.slider-field output {
+  font-size: 13px;
+}
+
+.secondary-button,
+.danger-button {
+  font-size: 12px;
+
+  padding:
+    10px
+    13px;
+}
+
+kbd {
+  font-size: 10px;
+}
+
+
+/* ------------------------------------------------------------
+ * Toasts / feedback
+ * ------------------------------------------------------------ */
+
+.toast,
+.jump-note {
+  font-size: 13px;
+}
+
+
+/* ============================================================
+ * 3. SLIGHTLY LARGER INTERACTION TARGETS
+ *
+ * Helpful alongside the larger text, without consuming much
+ * extra screen space.
+ * ============================================================ */
+
+.direction {
+  font-size: 14px;
+}
+
+.demo-layout
+.sensorium
+.direction {
+  min-width: 30px;
+  height: 30px;
+}
+
+/* ============================================================
+ * DEMO READABILITY — EXTRA LARGE TEXT
+ *
+ * Keep this block LAST in the stylesheet.
+ * Enlarges typography without increasing the main layout
+ * heights, so the dashboard should still fit the viewport.
+ * ============================================================ */
+
+
+/* ------------------------------------------------------------
+ * Overall text
+ * ------------------------------------------------------------ */
+
+body {
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+
+/* ------------------------------------------------------------
+ * Brand
+ * ------------------------------------------------------------ */
+
+.brand-title {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.brand-subtitle {
+  font-size: 15px;
+}
+
+
+/* ------------------------------------------------------------
+ * Top selectors
+ *
+ * LEARNING MODULE
+ * INPUT CHANNEL
+ * ------------------------------------------------------------ */
+
+.select-field span {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.select-field select {
+  font-size: 16px;
+
+  padding:
+    9px
+    34px
+    9px
+    12px;
+}
+
+
+/* ------------------------------------------------------------
+ * Matching / Live / Step status
+ * ------------------------------------------------------------ */
+
+.status-pill,
+.connection {
+  font-size: 14px;
+}
+
+.step-readout span {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.step-readout strong {
+  font-size: 21px;
+}
+
+
+/* ------------------------------------------------------------
+ * Main column headings
+ *
+ * 01 SENSORIUM
+ * 02 MEMORY
+ * 03 MONTY
+ * ------------------------------------------------------------ */
+
+.section-kicker span {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.section-kicker h1 {
+  font-size: 17px;
+  font-weight: 750;
+}
+
+
+/* ------------------------------------------------------------
+ * Normal panel headings
+ *
+ * View finder
+ * RGB patch
+ * MLH
+ * ------------------------------------------------------------ */
+
+.panel-head h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.panel-head p {
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+
+/* ------------------------------------------------------------
+ * Small badges
+ *
+ * FALLBACK
+ * WASD
+ * ------------------------------------------------------------ */
+
+.tiny-badge,
+.key-hint {
+  font-size: 12px;
+  font-weight: 700;
+
+  padding:
+    5px
+    9px;
+}
+
+
+/* ------------------------------------------------------------
+ * View Finder / RGB Patch
+ * ------------------------------------------------------------ */
+
+.choice-note {
+  font-size: 15px;
+  font-weight: 550;
+}
+
+.empty-state {
+  font-size: 15px;
+}
+
+
+/* ------------------------------------------------------------
+ * Direction controls
+ * ------------------------------------------------------------ */
+
+.direction {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+
+/* ------------------------------------------------------------
+ * MLH
+ * ------------------------------------------------------------ */
+
+.demo-layout
+.diagnostics
+.hero-panel
+.panel-head h2 {
+  font-size: 19px;
+}
+
+.demo-layout
+.diagnostics
+.hero-panel
+.panel-head p {
+  font-size: 15px;
+}
+
+.ghost-button {
+  font-size: 13px;
+  font-weight: 650;
+
+  padding:
+    7px
+    10px;
+}
+
+
+/* ------------------------------------------------------------
+ * Memory
+ * ------------------------------------------------------------ */
+
+/*
+ * The small MEMORY label inside the Memory container.
+ */
+.demo-memory-heading {
+  font-size: 14px;
+  font-weight: 750;
+}
+
+
+/*
+ * Object names such as:
+ *
+ * potted_meat_can_view0
+ * potted_meat_can_view26
+ */
+.channel-card-head strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+
+/*
+ * Point-cloud legend pills, if present.
+ */
+.legend-item {
+  font-size: 13px;
+
+  padding:
+    5px
+    9px;
+}
+
+
+/* ------------------------------------------------------------
+ * Highest Evidence
+ * ------------------------------------------------------------ */
+
+.chart-title {
+  font-size: 17px;
+  font-weight: 700;
+
+  margin-bottom: 9px;
+}
+
+
+/*
+ * Y-axis and X-axis values.
+ */
+.chart-label {
+  font-size: 13px;
+  font-weight: 550;
+}
+
+
+/*
+ * Object names in the chart legend.
+ */
+.chart-legend span {
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.chart-legend {
+  gap: 9px;
+}
+
+.chart-legend i {
+  width: 18px;
+  height: 3px;
+}
+
+
+/* ------------------------------------------------------------
+ * Bottom control dock
+ *
+ * CONTROL
+ * STEP MULTIPLIER
+ * TRANSPORT
+ * ------------------------------------------------------------ */
+
+.eyebrow,
+.slider-field span,
+.latency-cell span {
+  font-size: 13px;
+  font-weight: 750;
+}
+
+
+/*
+ * Teleoperate / Monitor
+ */
+.dock-status strong {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+
+/*
+ * Explanation underneath Teleoperate.
+ */
+.dock-status > span:last-child {
+  font-size: 13px;
+}
+
+
+/*
+ * 1.00× etc.
+ */
+.slider-field output {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+
+/*
+ * End episode and similar controls.
+ */
+.secondary-button,
+.danger-button {
+  font-size: 14px;
+  font-weight: 650;
+
+  padding:
+    9px
+    13px;
+}
+
+
+/*
+ * Keyboard shortcut text.
+ */
+kbd {
+  font-size: 12px;
+}
+
+
+/* ------------------------------------------------------------
+ * Toasts / status messages
+ * ------------------------------------------------------------ */
+
+.toast,
+.jump-note {
+  font-size: 15px;
+}

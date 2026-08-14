@@ -139,25 +139,163 @@ function send(message) {
   }
 }
 
+function applyDemoLayout() {
+  const cognition = $(".cognition");
+  const diagnostics = $(".diagnostics");
+
+  const heroPanel =
+    el.montyViz?.closest(".hero-panel");
+
+  const detailsHost =
+    el.detailsViz;
+
+  if (
+    !cognition
+    || !diagnostics
+    || !heroPanel
+    || !detailsHost
+    || !el.extras
+  ) {
+    return;
+  }
+
+  document.body.classList.add("demo-layout");
+
+  /*
+   * CENTER
+   * ------
+   * Memory takes over the spot previously occupied by MLH.
+   */
+  let memoryPanel =
+    cognition.querySelector(".demo-memory-panel");
+
+  if (!memoryPanel) {
+    memoryPanel =
+      document.createElement("section");
+
+    memoryPanel.className =
+      "demo-memory-panel";
+
+    const heading =
+      document.createElement("div");
+
+    heading.className =
+      "demo-memory-heading";
+
+    heading.textContent =
+      "Top 8 models with highest evidence";
+
+    memoryPanel.append(
+      heading,
+      el.extras,
+    );
+
+    cognition.append(memoryPanel);
+  } else if (
+    el.extras.parentElement !== memoryPanel
+  ) {
+    memoryPanel.append(el.extras);
+  }
+
+  /*
+   * RIGHT
+   * -----
+   * Compact MLH at the top.
+   * Details / Highest Evidence directly underneath.
+   */
+  if (
+    heroPanel.parentElement !== diagnostics
+    || heroPanel.nextElementSibling !== detailsHost
+  ) {
+    diagnostics.insertBefore(
+      heroPanel,
+      detailsHost,
+    );
+  }
+
+  /*
+   * Update the column labels so they match their new contents.
+   */
+  const cognitionTitle =
+    cognition.querySelector(
+      ".section-kicker h1",
+    );
+
+  if (cognitionTitle) {
+    cognitionTitle.textContent =
+      "Memory";
+  }
+
+  const diagnosticsTitle =
+    diagnostics.querySelector(
+      ".section-kicker h1",
+    );
+
+  if (diagnosticsTitle) {
+    diagnosticsTitle.textContent =
+      "Monty";
+  }
+}
+
 function renderFrame(frame) {
-  const { session, selectors, simulator, monty, details, controls } = frame;
-  el.stepValue.textContent = session.step;
-  el.experimentMode.textContent = `${session.experiment_mode} · ${session.interactive ? "interactive" : "monitor"}`;
-  el.jumpNote.textContent = session.jump_feedback || "";
-  el.jumpNote.classList.toggle("show", Boolean(session.jump_feedback));
+  const {
+    session,
+    selectors,
+    simulator,
+    monty,
+    details,
+    controls,
+  } = frame;
+
+  el.stepValue.textContent =
+    session.step;
+
+  el.experimentMode.textContent =
+    `${session.experiment_mode} · ${
+      session.interactive
+        ? "interactive"
+        : "monitor"
+    }`;
+
+  el.jumpNote.textContent =
+    session.jump_feedback || "";
+
+  el.jumpNote.classList.toggle(
+    "show",
+    Boolean(session.jump_feedback),
+  );
+
   renderPhase(session.phase);
   renderSelectors(selectors);
   renderSimulator(simulator);
 
-  el.montyTitle.textContent = monty.title || titleForKind(monty.kind);
-  el.montyCaption.textContent = session.phase === "exploring"
-    ? "Live learning-module buffer"
-    : "Current most-likely hypothesis";
-  renderVisualization(el.montyViz, monty, `monty:${selectors.active_lm}:${selectors.active_channel}`);
-  // A split animation hides the hero panel while its points travel into the
-  // gallery; the next normal frame carries fresh content, so unhide it here.
-  if (!state.memorySplit) el.montyViz.style.visibility = "";
-  renderFeature(el.montyFeature, monty.feature);
+  el.montyTitle.textContent =
+    monty.title
+    || titleForKind(monty.kind);
+
+  el.montyCaption.textContent =
+    session.phase === "exploring"
+      ? "Live learning-module buffer"
+      : "Current most-likely hypothesis";
+
+  renderVisualization(
+    el.montyViz,
+    monty,
+    `monty:${selectors.active_lm}:${selectors.active_channel}`,
+  );
+
+  /*
+   * Demo UI:
+   * Input Feature intentionally removed.
+   *
+   * Do not call:
+   *
+   * renderFeature(
+   *   el.montyFeature,
+   *   monty.feature,
+   * );
+   */
+
   renderDetails(details);
   renderExtras(frame.extras || []);
   renderControls(controls);
@@ -1152,32 +1290,73 @@ function renderDetails(details) {
 }
 
 function mountInferenceDetails(details) {
-  const panel = document.createElement("article");
-  panel.className = "panel inference-panel";
-  for (const [id, title] of [["evidence", "Highest evidence per object"], ["hypotheses", "Number of hypotheses per object"]]) {
-    const block = document.createElement("section");
-    block.className = "chart-block";
-    const heading = document.createElement("h2");
-    heading.className = "chart-title";
-    heading.textContent = title;
-    const host = document.createElement("div");
-    host.className = "chart-host";
-    host.dataset.chart = id;
-    const legend = document.createElement("div");
-    legend.className = "chart-legend";
-    legend.dataset.legend = id;
-    block.append(heading, host, legend);
-    panel.append(block);
-  }
+  const panel =
+    document.createElement("article");
+
+  panel.className =
+    "panel inference-panel";
+
+  const block =
+    document.createElement("section");
+
+  block.className =
+    "chart-block evidence-only";
+
+  const heading =
+    document.createElement("h2");
+
+  heading.className =
+    "chart-title";
+
+  heading.textContent =
+    "Highest evidence per object";
+
+  const host =
+    document.createElement("div");
+
+  host.className =
+    "chart-host";
+
+  host.dataset.chart =
+    "evidence";
+
+  const legend =
+    document.createElement("div");
+
+  legend.className =
+    "chart-legend";
+
+  legend.dataset.legend =
+    "evidence";
+
+  block.append(
+    heading,
+    host,
+    legend,
+  );
+
+  panel.append(block);
   el.detailsViz.append(panel);
+
   updateInferenceDetails(details);
 }
 
 function updateInferenceDetails(details) {
-  drawLineChart(el.detailsViz.querySelector('[data-chart="evidence"]'), details.steps || [], details.evidence || {}, details.burst_steps || []);
-  drawLineChart(el.detailsViz.querySelector('[data-chart="hypotheses"]'), details.steps || [], details.hypotheses || {}, details.burst_steps || []);
-  renderChartLegend(el.detailsViz.querySelector('[data-legend="evidence"]'), details.evidence || {});
-  renderChartLegend(el.detailsViz.querySelector('[data-legend="hypotheses"]'), details.hypotheses || {});
+  drawLineChart(
+    el.detailsViz.querySelector(
+      '[data-chart="evidence"]',
+    ),
+    details.steps || [],
+    details.evidence || {},
+    details.burst_steps || [],
+  );
+
+  renderChartLegend(
+    el.detailsViz.querySelector(
+      '[data-legend="evidence"]',
+    ),
+    details.evidence || {},
+  );
 }
 
 function mountChannelDetails(details) {
@@ -1233,7 +1412,7 @@ function mountDetailsPlaceholder(details) {
 function drawLineChart(host, steps, series, burstSteps) {
   if (!host) return;
   host.replaceChildren();
-  const svg = svgNode("svg", { viewBox: "0 0 420 220", preserveAspectRatio: "none", role: "img", "aria-label": "History chart" });
+  const svg = svgNode("svg", { viewBox: "0 0 420 220", preserveAspectRatio: "xMidYMid meet", role: "img", "aria-label": "History chart" });
   const margin = { left: 38, right: 12, top: 14, bottom: 28 };
   const width = 420 - margin.left - margin.right;
   const height = 220 - margin.top - margin.bottom;
@@ -2886,4 +3065,5 @@ function escapeHtml(value) { const node=document.createElement("span"); node.tex
 function svgNode(tag, attrs={}) { const node=document.createElementNS(SVG_NS, tag); for (const [key,value] of Object.entries(attrs)) node.setAttribute(key, value); return node; }
 function toast(message) { el.toast.textContent=message; el.toast.classList.add("show"); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.toast.classList.remove("show"),1800); }
 
+applyDemoLayout();
 connect();
