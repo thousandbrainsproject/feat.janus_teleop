@@ -2168,3 +2168,8 @@ kbd {
     min-height: 0;
   }
 }
+
+
+.outlineBadge{
+  display: hidden;
+}

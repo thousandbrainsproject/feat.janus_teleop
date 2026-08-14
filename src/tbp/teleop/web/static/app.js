@@ -10,7 +10,6 @@ const el = {
   stepValue: $("#step-value"),
   connection: $("#connection"),
   sensorSource: $("#sensor-source"),
-  outlineBadge: $("#outline-badge"),
   viewFinder: $("#view-finder"),
   viewEmpty: $("#view-empty"),
   rgbPatch: $("#rgb-patch"),
@@ -198,7 +197,7 @@ function applyDemoLayout(forked = false) {
       "demo-memory-heading";
 
     heading.textContent =
-      "Top 8 most models with highest evidence";
+      "Top 8 models with highest evidence";
 
     memoryPanel.append(
       heading,
@@ -266,7 +265,7 @@ function applyDemoLayout(forked = false) {
 
     if (cognitionTitle) {
       cognitionTitle.textContent =
-        "Monty";
+        "Monty Representations";
     }
 
 
@@ -339,7 +338,7 @@ function applyDemoLayout(forked = false) {
 
     if (diagnosticsTitle) {
       diagnosticsTitle.textContent =
-        "Monty";
+        "Monty Representations";
     }
   }
 }
@@ -362,11 +361,7 @@ function renderFrame(frame) {
     session.step;
 
   el.experimentMode.textContent =
-    `${session.experiment_mode} · ${
-      session.interactive
-        ? "interactive"
-        : "monitor"
-    }`;
+    `Experiment mode: ${session.experiment_mode}`;
 
   el.jumpNote.textContent =
     session.jump_feedback || "";
@@ -458,9 +453,6 @@ function renderSimulator(simulator) {
   el.sensorSource.textContent = simulator.sensor_module_id || "No sensor selected";
   drawRawImage(el.viewFinder, simulator.view_finder, el.viewEmpty);
   drawRawImage(el.rgbPatch, simulator.patch, el.patchEmpty);
-  const precise = simulator.view_finder?.has_precise_outline;
-  el.outlineBadge.textContent = precise ? "tracked" : "fallback";
-  el.outlineBadge.classList.toggle("live", Boolean(precise));
 }
 
 function drawRawImage(canvas, image, empty) {

@@ -36,11 +36,10 @@
 
     <main class="workspace">
       <section class="column sensorium" aria-labelledby="sensorium-heading">
-        <div class="section-kicker"><span>01</span><h1 id="sensorium-heading">Sensorium</h1></div>
+        <div class="section-kicker"><span>01</span><h1 id="sensorium-heading">Sensors</h1></div>
         <article class="panel image-panel">
           <div class="panel-head">
             <div><h2>View finder</h2><p id="sensor-source">No sensor selected</p></div>
-            <span class="tiny-badge" id="outline-badge">standby</span>
           </div>
           <div class="image-stage wide"><canvas id="view-finder"></canvas><div class="empty-state" id="view-empty">Awaiting frame</div></div>
         </article>
@@ -59,7 +58,7 @@
       </section>
 
       <section class="column cognition" aria-labelledby="cognition-heading">
-        <div class="section-kicker"><span>02</span><h1 id="cognition-heading">Monty</h1></div>
+        <div class="section-kicker"><span>02</span><h1 id="cognition-heading">Monty Representations</h1></div>
         <article class="panel hero-panel">
           <div class="panel-head hero-head">
             <div><h2 id="monty-title">Representation</h2><p id="monty-caption">Waiting for a frame</p></div>
@@ -82,7 +81,7 @@
 
     <footer class="control-dock">
       <div class="dock-status">
-        <span class="eyebrow">Control</span>
+        <span class="eyebrow">Visualization Mode</span>
         <strong id="control-mode">Monitor</strong>
         <span id="control-description">Browser is observing the model.</span>
       </div>
@@ -95,7 +94,6 @@
         <button id="jump-button" class="secondary-button hidden" type="button">Jump <kbd>Space</kbd></button>
         <button id="end-button" class="danger-button" type="button" disabled>End episode <kbd>Del</kbd></button>
       </div>
-      <div class="latency-cell"><span>Transport</span><strong>local · WS</strong></div>
     </footer>
   </div>
 
