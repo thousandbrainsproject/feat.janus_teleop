@@ -267,7 +267,15 @@ kbd { margin-left: 5px; color: var(--muted); font: 9px ui-monospace, SFMono-Regu
 }
 
 
-.memory-merge-model-flyer {
+/*
+ * Merge: a Memory model travelling from its source thumbnail into
+ * the merge target.
+ *
+ * Split: a component point cloud travelling from the main MLH panel
+ * into its newly forked Memory card.
+ */
+.memory-merge-model-flyer,
+.memory-split-model-flyer {
   position: fixed;
 
   /*

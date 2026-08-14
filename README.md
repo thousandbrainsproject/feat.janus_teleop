@@ -119,6 +119,15 @@ python run.py -cd src/tbp/teleop/conf experiment=example +hooks=monitor
 If the experiment already includes a hook in its `defaults` list, drop the `+` to
 swap it instead (for example, `hooks=interactive`).
 
+In monitor mode, the speed slider starts at full speed by default. Pass a
+starting speed in `[0, 1]` (1 = full speed, 0 = start paused) to begin the
+experiment at a different pace:
+
+```bash
+python run.py -cd src/tbp/teleop/conf experiment=example +hooks=monitor \
+  experiment.config.step_hook.plotter.initial_speed=0.25
+```
+
 ## Development
 
 After installing the environment, you can run the following commands to check your code.

@@ -4,6 +4,8 @@ plotter:
   _target_: tbp.teleop.web_plotter.WebPlotter
   interactive: false
   max_delay: 2.0
+  # Starting position of the speed slider, in [0, 1] (1 = full speed, 0 = paused).
+  initial_speed: 1.0
   host: 127.0.0.1
   port: 0
   open_browser: true
