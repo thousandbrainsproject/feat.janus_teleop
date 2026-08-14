@@ -64,11 +64,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 }
 .brand-cluster, .status-cluster, .topbar-center, .dock-control { display: flex; align-items: center; }
 .brand-cluster { gap: 12px; }
-.brand-mark { width: 34px; height: 34px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; transform: rotate(-8deg); }
-.brand-mark span { border-radius: 7px; background: linear-gradient(180deg, var(--accent), rgba(0,160,223,.42)); }
-.brand-mark span:nth-child(1) { height: 56%; align-self: end; }
-.brand-mark span:nth-child(2) { height: 100%; }
-.brand-mark span:nth-child(3) { height: 72%; align-self: center; }
+.brand-mark { width: 34px; height: 34px; display: block; object-fit: contain; }
 .brand-title { font-size: 15px; font-weight: 650; letter-spacing: .01em; }
 .brand-subtitle { color: var(--muted); font-size: 12px; margin-top: 2px; }
 .topbar-center { justify-content: center; gap: 10px; }
